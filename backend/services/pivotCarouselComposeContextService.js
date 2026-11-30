@@ -14,7 +14,7 @@ const { COVER_FAMILIES, EVENT_PRESETS, BACK_PRESETS, titleOf } = require('./pivo
 const { listComposeCoverAssets } = require('./pivotCarouselCompositionService');
 const { findComposeCuratedGroups } = require('./pivotCarouselRelatedService');
 
-const CONTEXT_LIMITS = Object.freeze({ events: 60, postedIssues: 10, pageSize: 24, pagesPerTenant: 100, bytes: 2 * 1024 * 1024 });
+const CONTEXT_LIMITS = Object.freeze({ events: 60, postedIssues: 10, pageSize: 24, pagesPerTenant: 100, bytes: 2 * 1024 * 1024, feedbackBytes: 512 * 1024 });
 const refKey = ref => `${ref.sourceTenantKey}:${ref.eventId}`;
 const fail = (error, code, status = 400) => ({ error, code, status });
 
@@ -222,7 +222,7 @@ async function buildCarouselComposeContextSnapshot(req, { job, now = new Date(),
     : [...definition.sourceTenantKeys];
   const history = await postedHistory(req, account._id);
   if (history.error) return history;
-  const feedback = await listEditorialFeedback(req, String(account._id), sinceVersion);
+  const feedback = await listEditorialFeedback(req, String(account._id), sinceVersion, { maxBytes: CONTEXT_LIMITS.feedbackBytes });
   if (feedback.error) return feedback;
   const { candidates, coverage } = await readCandidates(req, tenantKeys, window, history.used, now);
   const groups = await curatedGroups(candidates);
@@ -243,7 +243,8 @@ async function buildCarouselComposeContextSnapshot(req, { job, now = new Date(),
     missingSignals: ['Catalog interest does not verify attendance.', 'No web, social or calendar lookups were performed.',
       ...(candidates.some(candidate => candidate.snapshot.publication === 'staged')
         ? ['Candidates with snapshot.publication "staged" are queued for the next batch release and are not yet visible in the app.'] : []),
-      ...(groups.status === 'ok' ? [] : [`Curated groups are ${groups.status}; judge themes from candidates alone.`])],
+      ...(groups.status === 'ok' ? [] : [`Curated groups are ${groups.status}; judge themes from candidates alone.`]),
+      ...(feedback.omitted ? [`${feedback.omitted} older editorial feedback records were left out to fit the context.`] : [])],
   }));
   const material = { ...snapshot, candidates: snapshot.candidates.map(candidate => {
     const { capturedAt, ...provenance } = candidate.provenance;
@@ -347,7 +348,7 @@ async function buildCarouselReviseContextSnapshot(req, { job, now = new Date(), 
     : [...definition.sourceTenantKeys];
   const history = await postedHistory(req, account._id);
   if (history.error) return history;
-  const feedback = await listEditorialFeedback(req, String(account._id), sinceVersion);
+  const feedback = await listEditorialFeedback(req, String(account._id), sinceVersion, { maxBytes: CONTEXT_LIMITS.feedbackBytes });
   if (feedback.error) return feedback;
   const { candidates, coverage } = await readCandidates(req, tenantKeys, window, history.used, now);
   const groups = await curatedGroups(candidates);
@@ -369,7 +370,8 @@ async function buildCarouselReviseContextSnapshot(req, { job, now = new Date(), 
     missingSignals: ['Catalog interest does not verify attendance.', 'No web, social or calendar lookups were performed.',
       ...(candidates.some(candidate => candidate.snapshot.publication === 'staged')
         ? ['Candidates with snapshot.publication "staged" are queued for the next batch release and are not yet visible in the app.'] : []),
-      ...(groups.status === 'ok' ? [] : [`Curated groups are ${groups.status}; judge themes from candidates alone.`])],
+      ...(groups.status === 'ok' ? [] : [`Curated groups are ${groups.status}; judge themes from candidates alone.`]),
+      ...(feedback.omitted ? [`${feedback.omitted} older editorial feedback records were left out to fit the context.`] : [])],
   }));
   const material = { ...snapshot, candidates: snapshot.candidates.map(candidate => {
     const { capturedAt, ...provenance } = candidate.provenance;
