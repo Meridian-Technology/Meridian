@@ -15,6 +15,14 @@ const {
 const { MAX_EMBEDDED_RESULT_BYTES } = require('../schemas/pivotComputeJob');
 
 const DEFAULT_LEASE_MS = 5 * 60 * 1000;
+// Matches the attemptNumber bound on PivotComputeJobAttempt. A job that reaches it
+// expires instead of returning to pending, so it cannot block every later claim.
+const MAX_COMPUTE_JOB_ATTEMPTS = 100;
+const ATTEMPTS_EXHAUSTED_FAILURE = Object.freeze({
+  code: 'ATTEMPTS_EXHAUSTED',
+  message: `Compute job used all ${MAX_COMPUTE_JOB_ATTEMPTS} attempts`,
+  retryable: false,
+});
 const MAX_PROGRESS_COUNTER_KEYS = 20;
 
 function trimString(value) {
@@ -489,6 +497,13 @@ async function claimNextPendingJob(req, {
     }
 
     const attemptNumber = (candidate.attemptCount || 0) + 1;
+    if (attemptNumber > MAX_COMPUTE_JOB_ATTEMPTS) {
+      await PivotComputeJob.updateOne(
+        { _id: candidate._id, status: 'pending' },
+        { $set: { status: 'expired', completedAt: now, failure: ATTEMPTS_EXHAUSTED_FAILURE } },
+      );
+      continue;
+    }
     let createdAttempt;
     try {
       createdAttempt = await PivotComputeJobAttempt.create({
@@ -913,9 +928,10 @@ async function expireComputeJobLease(req, {
     throw error;
   }
 
+  const exhausted = (job.attemptCount || 0) >= MAX_COMPUTE_JOB_ATTEMPTS;
   const nextStatus = job.cancelRequested
     ? 'cancelled'
-    : releaseToPending ? 'pending' : 'expired';
+    : releaseToPending && !exhausted ? 'pending' : 'expired';
   if (nextStatus === 'pending' && job.status === 'running') {
     // An expired running lease is an interrupted attempt. The public graph
     // goes running → retryable → pending; reclaim collapses that into one write
@@ -930,7 +946,7 @@ async function expireComputeJobLease(req, {
   const attemptNumber = job.lease?.attemptNumber ?? null;
   const failure = nextStatus === 'pending'
     ? null
-    : {
+    : nextStatus === 'expired' && releaseToPending ? ATTEMPTS_EXHAUSTED_FAILURE : {
       code: nextStatus === 'cancelled' ? 'CANCELLED' : 'LEASE_EXPIRED',
       message: nextStatus === 'cancelled' ? 'Compute job cancelled' : 'Compute job lease expired',
       retryable: nextStatus !== 'cancelled',
@@ -1342,6 +1358,7 @@ async function createManualUploadReviewJob(req, {
 
 module.exports = {
   DEFAULT_LEASE_MS,
+  MAX_COMPUTE_JOB_ATTEMPTS,
   serializeJob,
   serializeAttempt,
   validateCreateInput,
