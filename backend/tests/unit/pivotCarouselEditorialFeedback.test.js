@@ -262,6 +262,20 @@ describe('carousel editorial edits and feedback', () => {
     expect((await listEditorialFeedback(req, accountId, incremental.data.version)).data.items).toEqual([]);
   });
 
+  test('maxBytes keeps the newest records that fit and counts the rest', async () => {
+    const issue = await generated();
+    for (let index = 0; index < 6; index += 1) await note(issue, `Note ${index} ${'x'.repeat(400)}`);
+    const full = await listEditorialFeedback(req, accountId);
+    const sizes = full.data.items.map(item => Buffer.byteLength(JSON.stringify(item)));
+    const budget = sizes[0] + sizes[1] + sizes[2];
+    const trimmed = await listEditorialFeedback(req, accountId, null, { maxBytes: budget });
+    expect(trimmed.data.items).toEqual(full.data.items.slice(0, 3));
+    expect(trimmed.omitted).toBe(3);
+    expect(full.omitted).toBe(0);
+    await note(issue, 'After cursor');
+    expect((await listEditorialFeedback(req, accountId, trimmed.data.version)).data.items.map(item => item.text)).toEqual(['After cursor']);
+  });
+
   test('reads merge the newest notes and edits and cap output at fifty', async () => {
     const issue = await generated();
     for (let index = 0; index < 55; index += 1) await note(issue, `Note ${index}`);
