@@ -114,8 +114,11 @@ function readVersion(accountId, sinceVersion) {
   return value.issues;
 }
 
-/** accountKey is the carousel account id used by the account routes. */
-async function listEditorialFeedback(req, accountKey, sinceVersion = null) {
+/**
+ * accountKey is the carousel account id used by the account routes. With maxBytes, the newest
+ * records that fit are returned and `omitted` counts the rest; the version covers only what was returned.
+ */
+async function listEditorialFeedback(req, accountKey, sinceVersion = null, { maxBytes = Infinity } = {}) {
   const loaded = await require('./pivotCarouselIssueService').loadAccount(req, accountKey);
   if (loaded.error) return loaded;
   const accountId = String(loaded.account._id);
@@ -139,13 +142,18 @@ async function listEditorialFeedback(req, accountKey, sinceVersion = null) {
   pipeline.push({ $sort: { time: -1, version: -1, _id: -1 } }, { $limit: FEEDBACK_LIMIT });
   const { PivotCarouselDeck } = getGlobalModels(req, 'PivotCarouselDeck');
   const rows = await PivotCarouselDeck.aggregate(pipeline);
-  const items = rows.map(row => {
+  const items = [];
+  let bytes = 0;
+  for (const row of rows) {
     const issueId = String(row.issueId);
+    const item = serializeFeedbackRecord({ ...row, issueId, accountId });
+    bytes += Buffer.byteLength(JSON.stringify(item));
+    if (bytes > maxBytes) break;
     versions[issueId] = Math.max(versions[issueId] || 0, row.version);
-    return serializeFeedbackRecord({ ...row, issueId, accountId });
-  });
+    items.push(item);
+  }
   const version = `feedback:${Buffer.from(JSON.stringify({ accountId, issues: versions })).toString('base64url')}`;
-  return { data: { accountKey: accountId, items, version } };
+  return { data: { accountKey: accountId, items, version }, omitted: rows.length - items.length };
 }
 
 module.exports = { FEEDBACK_LIMIT, editorialFields, editorialChanges, appendEditorialRecord, serializeFeedbackRecord, addCarouselIssueFeedback, listEditorialFeedback };

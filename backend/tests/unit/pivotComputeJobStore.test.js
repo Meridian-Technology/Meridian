@@ -22,6 +22,7 @@ const {
   serializeJob,
   listComputeJobAttempts,
   listExpiredLeaseJobs,
+  MAX_COMPUTE_JOB_ATTEMPTS,
 } = require('../../services/pivotComputeJobStore');
 const {
   canTransitionComputeJob,
@@ -848,6 +849,46 @@ describe('pivotComputeJobStore', () => {
       expect(second.job.externalJobId).toBe(first.job.externalJobId);
       expect(second.job.lease.workerId).toBe('worker-mini-2');
       expect(second.job.attemptCount).toBe(2);
+    });
+
+    it('expires a job whose lease lapses on its last allowed attempt', async () => {
+      const created = await createComputeJob(req, buildCreateInput());
+      const { PivotComputeJob } = getGlobalModels(req, 'PivotComputeJob');
+      await PivotComputeJob.updateOne({ externalJobId: created.job.externalJobId }, { $set: { attemptCount: MAX_COMPUTE_JOB_ATTEMPTS - 1 } });
+      const claim = await claimNextPendingJob(req, {
+        kind: 'city-source-discovery',
+        workerId: 'worker-mini-1',
+        leaseMs: 1000,
+        now: new Date('2026-09-08T20:05:00.000Z'),
+      });
+      expect(claim.attempt.attemptNumber).toBe(MAX_COMPUTE_JOB_ATTEMPTS);
+      const released = await expireComputeJobLease(req, {
+        externalJobId: claim.job.externalJobId,
+        releaseToPending: true,
+        now: new Date('2026-09-08T20:10:00.000Z'),
+      });
+      expect(released.status).toBe('expired');
+      expect(released.failure).toMatchObject({ code: 'ATTEMPTS_EXHAUSTED', retryable: false });
+    });
+
+    it('expires a pending job that has no attempts left and claims the next one', async () => {
+      const stuck = await createComputeJob(req, buildCreateInput());
+      await createComputeJob(req, buildCreateInput({
+        externalJobId: 'job:discovery-iowacity-store-002',
+        createIdempotencyKey: 'idem:create-discovery-iowacity-002',
+        requestedAt: '2026-09-08T20:01:00.000Z',
+      }));
+      const { PivotComputeJob } = getGlobalModels(req, 'PivotComputeJob');
+      await PivotComputeJob.updateOne({ externalJobId: stuck.job.externalJobId }, { $set: { attemptCount: MAX_COMPUTE_JOB_ATTEMPTS } });
+      const claim = await claimNextPendingJob(req, {
+        workerId: 'worker-mini-1',
+        now: new Date('2026-09-08T20:05:00.000Z'),
+      });
+      expect(claim.job.externalJobId).toBe('job:discovery-iowacity-store-002');
+      expect(await findJobByExternalId(req, stuck.job.externalJobId)).toMatchObject({
+        status: 'expired',
+        failure: { code: 'ATTEMPTS_EXHAUSTED' },
+      });
     });
   });
 });
