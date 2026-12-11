@@ -74,8 +74,8 @@ describe('pivotWeeklySnapshotService', () => {
         AnalyticsEvent: {
           countDocuments: jest.fn().mockImplementation((filter) => {
             const names = filter?.event?.$in || [];
-            if (names.includes('pivot_calendar_add')) return Promise.resolve(5);
-            if (names.includes('pivot_invite_share')) return Promise.resolve(2);
+            if (names.includes('event:calendar_add')) return Promise.resolve(5);
+            if (names.includes('invite:share')) return Promise.resolve(2);
             return Promise.resolve(0);
           }),
         },

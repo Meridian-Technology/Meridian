@@ -458,7 +458,7 @@ function PivotOverviewPanels({
                 }`
               : 'Rate metrics for this week'}
             {crewKpis?.crossCrewSurfaces
-              ? ` · ${crewKpis.crossCrewSurfaces.views ?? 0} cross-circle views / ${crewKpis.crossCrewSurfaces.clicks ?? 0} clicks`
+              ? ` · ${crewKpis.crossCrewSurfaces.views ?? 0} cross-circle views`
               : ''}
           </p>
           {crewMetricsError ? (

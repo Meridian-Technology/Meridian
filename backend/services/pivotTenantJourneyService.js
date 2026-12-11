@@ -55,7 +55,7 @@ function resolveFunnelEventName(raw) {
   const key = String(raw || '').trim();
   if (!key) return null;
   if (FUNNEL_STEP_ALIASES[key]) return FUNNEL_STEP_ALIASES[key];
-  if (key.startsWith('pivot_')) return key;
+  if (PIVOT_ANALYTICS_EVENTS.includes(key)) return key;
   return null;
 }
 
@@ -109,7 +109,7 @@ function parseUserId(raw) {
 
 /**
  * Unique users who fired each analytics event in order (closed funnel by user_id).
- * Filters by properties.batchWeek when present; also bounds ts to the ISO week.
+ * Filters by properties.batch_week when present; also bounds ts to the ISO week.
  */
 async function aggregateAnalyticsClosedFunnel(AnalyticsEvent, batchWeek, stepEvents) {
   const { start, end } = isoWeekToUtcRange(batchWeek);
@@ -118,9 +118,9 @@ async function aggregateAnalyticsClosedFunnel(AnalyticsEvent, batchWeek, stepEve
     event: { $in: stepEvents },
     user_id: { $ne: null },
     $or: [
-      { 'properties.batchWeek': batchWeek },
-      { 'properties.batchWeek': { $exists: false } },
-      { 'properties.batchWeek': null },
+      { 'properties.batch_week': batchWeek },
+      { 'properties.batch_week': { $exists: false } },
+      { 'properties.batch_week': null },
     ],
   };
 
@@ -308,7 +308,7 @@ async function getJourneyFunnel(req, options = {}) {
 }
 
 /**
- * Thin path exploration: top next pivot events after a starting event within sessions.
+ * Thin path exploration: top next Just Go events after a starting event within sessions.
  */
 async function getJourneyPath(req, options = {}) {
   const normalized = normalizeBatchWeek(options.batchWeek, options.now);
@@ -322,7 +322,7 @@ async function getJourneyPath(req, options = {}) {
 
   const rawStart = String(options.startingPoint || 'deck_open').trim();
   const startingEvent = resolveFunnelEventName(rawStart) || rawStart;
-  if (!startingEvent.startsWith('pivot_') && startingEvent !== 'PivotWeek') {
+  if (!PIVOT_ANALYTICS_EVENTS.includes(startingEvent) && startingEvent !== 'PivotWeek') {
     return {
       error: `Unknown startingPoint: ${rawStart}`,
       status: 400,
@@ -337,9 +337,9 @@ async function getJourneyPath(req, options = {}) {
   const baseMatch = {
     ts: { $gte: start, $lt: end },
     $or: [
-      { 'properties.batchWeek': batchWeek },
-      { 'properties.batchWeek': { $exists: false } },
-      { 'properties.batchWeek': null },
+      { 'properties.batch_week': batchWeek },
+      { 'properties.batch_week': { $exists: false } },
+      { 'properties.batch_week': null },
     ],
   };
 
@@ -362,9 +362,13 @@ async function getJourneyPath(req, options = {}) {
           $match: {
             ...baseMatch,
             session_id: { $in: startSessions },
-            $or: [
-              { event: { $in: PIVOT_ANALYTICS_EVENTS } },
-              { event: 'screen_view', 'context.screen': 'PivotWeek' },
+            $and: [
+              {
+                $or: [
+                  { event: { $in: PIVOT_ANALYTICS_EVENTS } },
+                  { event: 'screen_view', 'context.screen': 'PivotWeek' },
+                ],
+              },
             ],
           },
         },
@@ -634,14 +638,14 @@ async function getUserJourneyHistory(req, options = {}) {
       const { start, end } = isoWeekToUtcRange(batchWeek);
       analyticsFilter.ts = { $gte: start, $lt: end };
       analyticsFilter.$or = [
-        { 'properties.batchWeek': batchWeek },
-        { 'properties.batchWeek': { $exists: false } },
-        { 'properties.batchWeek': null },
+        { 'properties.batch_week': batchWeek },
+        { 'properties.batch_week': { $exists: false } },
+        { 'properties.batch_week': null },
       ];
     }
 
     const rows = await AnalyticsEvent.find(analyticsFilter)
-      .select('event ts properties.eventId properties.batchWeek session_id')
+      .select('event ts properties.event_id properties.batch_week session_id')
       .sort({ ts: -1 })
       .limit(HISTORY_ANALYTICS_LIMIT)
       .lean();
@@ -649,8 +653,8 @@ async function getUserJourneyHistory(req, options = {}) {
     analytics = rows.map((row) => ({
       event: row.event,
       ts: row.ts,
-      eventId: row.properties?.eventId ? String(row.properties.eventId) : null,
-      batchWeek: row.properties?.batchWeek || null,
+      eventId: row.properties?.event_id ? String(row.properties.event_id) : null,
+      batchWeek: row.properties?.batch_week || null,
       sessionId: row.session_id || null,
     }));
   } catch (error) {

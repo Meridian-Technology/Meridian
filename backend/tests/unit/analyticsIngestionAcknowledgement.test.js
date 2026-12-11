@@ -10,6 +10,9 @@ jest.mock('../../events/backendRoot', () => ({
     if (modulePath === 'services/mobileAnalyticsMigration') {
       return {normalizeAnalyticsUserId: value => value || null};
     }
+    if (modulePath === 'utilities/analyticsHash') {
+      return {analyticsHash: jest.fn(() => 'test-ip-hash')};
+    }
     throw new Error(`Unexpected backend module: ${modulePath}`);
   },
 }));
