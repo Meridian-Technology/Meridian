@@ -1,7 +1,7 @@
 {
   "events": {
     "repo": "git@github.com:Study-Compass/Events-Backend.git",
-    "ref": "570080f1d583641ac38f3f1dc64b63d19ac02888",
+    "ref": "c1b59b2947236ef735b3e79b69a9b352c2f594e1",
     "dest": "backend/events"
   }
 }
