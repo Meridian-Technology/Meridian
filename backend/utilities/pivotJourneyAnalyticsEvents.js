@@ -3,15 +3,17 @@
  * Those two views still read analytics_events; journey KPIs come from domain records.
  */
 
+const { JUST_GO_ANALYTICS_EVENTS: EVENTS } = require('./justGoAnalyticsEvents');
+
 /** Plan aliases → real mobile analytics event names (MVP Task 4.2). */
 const FUNNEL_STEP_ALIASES = {
-  deck_open: 'pivot_card_view',
-  card_view: 'pivot_card_view',
-  card_interested: 'pivot_card_interested',
-  interested: 'pivot_card_interested',
-  external_open: 'pivot_external_open',
-  registered: 'pivot_confirm_registered',
-  confirm_registered: 'pivot_confirm_registered',
+  deck_open: EVENTS.CARD_VIEW,
+  card_view: EVENTS.CARD_VIEW,
+  card_interested: EVENTS.CARD_INTERESTED,
+  interested: EVENTS.CARD_INTERESTED,
+  external_open: EVENTS.TICKET_OPEN,
+  registered: EVENTS.REGISTRATION_CONFIRM,
+  confirm_registered: EVENTS.REGISTRATION_CONFIRM,
 };
 
 const DEFAULT_FUNNEL_STEPS = [
@@ -22,15 +24,15 @@ const DEFAULT_FUNNEL_STEPS = [
 ];
 
 const PIVOT_ANALYTICS_EVENTS = [
-  'pivot_card_view',
-  'pivot_card_pass',
-  'pivot_card_interested',
-  'pivot_external_open',
-  'pivot_confirm_registered',
-  'pivot_feedback_submit',
-  'pivot_calendar_add',
-  'pivot_invite_share',
-  'pivot_invite_copy',
+  EVENTS.CARD_VIEW,
+  EVENTS.CARD_PASS,
+  EVENTS.CARD_INTERESTED,
+  EVENTS.TICKET_OPEN,
+  EVENTS.REGISTRATION_CONFIRM,
+  EVENTS.FEEDBACK_SUBMIT,
+  EVENTS.CALENDAR_ADD,
+  EVENTS.INVITE_SHARE,
+  EVENTS.INVITE_LINK_COPY,
 ];
 
 module.exports = {

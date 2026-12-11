@@ -10,6 +10,12 @@ jest.mock('../../events/backendRoot', () => ({
     if (modulePath === 'services/mobileAnalyticsMigration') {
       return {normalizeAnalyticsUserId: value => value || null};
     }
+    if (modulePath === 'utilities/analyticsHash') {
+      return {analyticsHash: jest.fn(() => 'test-ip-hash')};
+    }
+    if (modulePath === 'utilities/justGoAnalyticsEvents') {
+      return require('../../utilities/justGoAnalyticsEvents');
+    }
     throw new Error(`Unexpected backend module: ${modulePath}`);
   },
 }));
@@ -18,6 +24,8 @@ const express = require('express');
 const request = require('supertest');
 const getModels = require('../../services/getModelService');
 const analyticsRoutes = require('../../events/routes/analyticsRoutes');
+const analyticsEventSchema = require('../../events/schemas/analyticsEvent');
+const { createMongoMemoryConnection } = require('../helpers/mongoMemory');
 
 function event(id, overrides = {}) {
   return {
@@ -111,5 +119,56 @@ describe('analytics ingestion acknowledgement', () => {
 
     expect(response.status).toBe(503);
     expect(response.body.error).toBe('Incomplete analytics write result');
+  });
+});
+
+describe('analytics ingestion conversion (real in-memory Mongo)', () => {
+  let mongo;
+  let AnalyticsEvent;
+
+  beforeAll(async () => {
+    mongo = await createMongoMemoryConnection();
+    AnalyticsEvent = mongo.connection.model('AnalyticsEvent', analyticsEventSchema);
+    await AnalyticsEvent.init();
+  });
+  afterAll(async () => { await mongo?.cleanup(); });
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    await AnalyticsEvent.deleteMany({});
+  });
+
+  it('stores an old-format event converted with its legacy name and acknowledges the original ID', async () => {
+    const response = await request(appWithInsert(AnalyticsEvent.insertMany.bind(AnalyticsEvent)))
+      .post('/v1/events')
+      .send({events: [event('old-card', {
+        properties: {eventId: 'listing-1', batchWeek: '2026-W36', tenantKey: 'nyc'},
+      })]});
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      inserted: 1, acceptedEventIds: ['old-card'], rejectedEventIds: [], retryEventIds: [],
+    });
+    expect(await AnalyticsEvent.findOne({event_id: 'old-card'}).lean()).toMatchObject({
+      event_id: 'old-card', event: 'deck:card_view', legacy_event: 'pivot_card_view',
+      properties: {event_id: 'listing-1', batch_week: '2026-W36', tenantKey: 'nyc'},
+    });
+  });
+
+  it('stores a new-format event with its name and properties unchanged', async () => {
+    const sent = event('new-card', {
+      event: 'deck:card_view',
+      properties: {event_id: 'listing-2', batch_week: '2026-W36', tenantKey: 'nyc'},
+    });
+    const response = await request(appWithInsert(AnalyticsEvent.insertMany.bind(AnalyticsEvent)))
+      .post('/v1/events')
+      .send({events: [sent]});
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      inserted: 1, acceptedEventIds: ['new-card'], rejectedEventIds: [], retryEventIds: [],
+    });
+    const stored = await AnalyticsEvent.findOne({event_id: 'new-card'}).lean();
+    expect(stored).toMatchObject({...sent, ts: new Date(sent.ts)});
+    expect(stored).not.toHaveProperty('legacy_event');
   });
 });
