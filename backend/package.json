@@ -29,6 +29,7 @@
     "otplib": "^13.4.0",
     "passport": "^0.7.0",
     "passport-saml": "^3.2.4",
+    "posthog-node": "^5.74.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "19.0.0",
