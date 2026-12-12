@@ -1167,6 +1167,7 @@ async function loadLockedCrewPicksForUser(req, batchWeek) {
 }
 
 module.exports = {
+  requireActiveCrewMembership,
   getTopCandidateEventIds,
   isJudgementWindowOpen,
   buildCrewWeekJudgementPayload,

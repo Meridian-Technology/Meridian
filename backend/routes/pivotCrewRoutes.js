@@ -33,6 +33,7 @@ const {
   swapPivotCrewWeekPick,
   resetPivotCrewWeekPick,
 } = require('../services/pivotCrewJudgementService');
+const { getPivotCrewExperiments } = require('../services/pivotCrewExperimentService');
 const { requireMinAppVersion } = require('../middlewares/requireMinAppVersion');
 const { RITUAL_MIN_APP_VERSION } = require('../services/pivotWeekRitualService');
 const { createLandingRateLimit } = require('../middlewares/pivotLandingDropRateLimit');
@@ -296,6 +297,36 @@ router.post(
       return res.status(500).json({
         success: false,
         message: 'Unable to decline crew invite.',
+      });
+    }
+  },
+);
+
+/**
+ * Crew-level experiment variants for one crew: `?keys=justgo-crew-a,justgo-crew-b`.
+ * Every member gets the same variant; keys without one are left out.
+ */
+router.get(
+  '/:crewId/experiments',
+  verifyToken,
+  param('crewId').isMongoId().withMessage('Invalid crew id.'),
+  async (req, res) => {
+    const validationResponse = handleValidation(req, res);
+    if (validationResponse) {
+      return validationResponse;
+    }
+
+    try {
+      const result = await getPivotCrewExperiments(req, {
+        crewId: req.params.crewId,
+        keys: req.query.keys,
+      });
+      return handleServiceResult(res, result);
+    } catch (err) {
+      logPivotRouteError('GET /pivot/crews/:crewId/experiments', err, req);
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to load crew experiments.',
       });
     }
   },
