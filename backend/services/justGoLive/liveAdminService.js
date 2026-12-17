@@ -162,13 +162,13 @@ async function unlockLiveSpotter(req, eventId) {
 }
 
 /**
- * A photo for a card: fighters, the opening screen. Cut-outs keep their
- * transparency (PNG); everything else becomes a JPEG.
+ * Resizes an uploaded image and stores it under `folder`. Cut-outs keep
+ * their transparency (PNG); everything else becomes a JPEG. Returns
+ * `{url, cutout}`, or `{error}` when the file isn't a usable image.
  */
-async function uploadLiveImage(req, eventId, file) {
-  if (!EVENT_ID.test(eventId || '')) return invalid('Save the event before adding photos.');
-  if (!file || !IMAGE_TYPES.has(file.mimetype)) return invalid('Choose a JPEG, PNG or WebP image.');
-  if (file.size > IMAGE_MAX_BYTES) return invalid('Images must be 12 MB or smaller.');
+async function storeEventImage(file, folder) {
+  if (!file || !IMAGE_TYPES.has(file.mimetype)) return { error: 'Choose a JPEG, PNG or WebP image.' };
+  if (file.size > IMAGE_MAX_BYTES) return { error: 'Images must be 12 MB or smaller.' };
   let buffer;
   let ext;
   try {
@@ -183,15 +183,23 @@ async function uploadLiveImage(req, eventId, file) {
       ext = 'jpg';
     }
   } catch (_) {
-    return invalid('That image could not be read.');
+    return { error: 'That image could not be read.' };
   }
   const url = await uploadImageToS3(
-    { buffer, mimetype: ext === 'png' ? 'image/png' : 'image/jpeg', size: buffer.length, originalname: `live.${ext}` },
-    `justgo-live/${eventId}`,
+    { buffer, mimetype: ext === 'png' ? 'image/png' : 'image/jpeg', size: buffer.length, originalname: `image.${ext}` },
+    folder,
     `${randomUUID()}.${ext}`,
     { maxBytes: IMAGE_MAX_BYTES },
   );
-  return { status: 201, data: { url, cutout: ext === 'png' } };
+  return { url, cutout: ext === 'png' };
+}
+
+/** A photo for a card: fighters, the opening screen. */
+async function uploadLiveImage(req, eventId, file) {
+  if (!EVENT_ID.test(eventId || '')) return invalid('Save the event before adding photos.');
+  const stored = await storeEventImage(file, `justgo-live/${eventId}`);
+  if (stored.error) return invalid(stored.error);
+  return { status: 201, data: { url: stored.url, cutout: stored.cutout } };
 }
 
 module.exports = {
@@ -202,6 +210,7 @@ module.exports = {
   closeLiveEvent,
   unlockLiveSpotter,
   uploadLiveImage,
+  storeEventImage,
   nightStatus,
   parseHours,
 };

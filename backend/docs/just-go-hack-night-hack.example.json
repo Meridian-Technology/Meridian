@@ -1,0 +1,46 @@
+{
+  "eventId": "night-hack",
+  "status": "draft",
+  "event": {
+    "title": "Night Hack",
+    "host": "Founders, Inc.",
+    "tagline": "An evening to build. Then show us what works.",
+    "venue": "Fort Mason, San Francisco",
+    "startsAt": "2026-12-19T16:00:00-08:00",
+    "endsAt": "2026-12-19T23:00:00-08:00",
+    "submissionsDueAt": "2026-12-19T21:00:00-08:00",
+    "links": [
+      { "label": "luma", "url": "https://luma.com/nighthack" }
+    ],
+    "brand": {
+      "wordmarkUrl": null,
+      "coverUrl": null,
+      "colors": {
+        "background": "#12020F",
+        "surface": "#1E0A22",
+        "text": "#FFFFFF",
+        "muted": "#B9A6C9",
+        "accent": "#FF2BD6",
+        "accentText": "#12020F",
+        "gradient": ["#00E5FF", "#7B2BFF", "#FF2BD6", "#FF3B1F", "#FFE600"]
+      }
+    },
+    "copy": {},
+    "features": { "vote": true, "schedule": true, "checkIn": true, "submit": true },
+    "voting": { "open": true },
+    "submit": {
+      "mode": "demo",
+      "message": "demo preview: uploads are off here. organizers add team videos."
+    }
+  },
+  "announcement": null,
+  "schedule": [
+    { "id": "checkin", "at": "2026-12-19T16:00:00-08:00", "title": "check-in", "detail": "grab a badge and form your team" },
+    { "id": "kickoff", "at": "2026-12-19T16:15:00-08:00", "title": "kickoff", "detail": "partner intros, then hacking starts" },
+    { "id": "pizza", "at": "2026-12-19T18:00:00-08:00", "title": "pizza", "detail": "around 6" },
+    { "id": "due", "at": "2026-12-19T21:00:00-08:00", "title": "submissions due", "detail": null },
+    { "id": "demos", "at": "2026-12-19T22:00:00-08:00", "title": "live demos", "detail": "the top 7 teams, around 10" },
+    { "id": "awards", "at": "2026-12-19T22:30:00-08:00", "title": "awards", "detail": null },
+    { "id": "wrap", "at": "2026-12-19T23:00:00-08:00", "title": "wrap", "detail": null }
+  ]
+}
