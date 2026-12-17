@@ -59,7 +59,8 @@ function handle(service) {
   };
 }
 
-const { eventId, teamId } = { eventId: (req) => req.params.eventId, teamId: (req) => req.params.teamId };
+const eventId = (req) => req.params.eventId;
+const teamId = (req) => req.params.teamId;
 
 router.get('/', handle((req) => listHackEvents(req)));
 router.get('/:eventId', handle((req) => getHackEvent(req, eventId(req))));
