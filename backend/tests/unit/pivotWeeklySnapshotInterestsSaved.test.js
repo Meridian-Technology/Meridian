@@ -67,13 +67,13 @@ describe('weekly engagement metrics, on a real Mongo', () => {
     const { AnalyticsEvent } = models();
     // Raw inserts: this test is about what gets counted, not ingestion validation.
     await AnalyticsEvent.collection.insertMany([
-      analyticsEvent('pivot_interests_updated', MIDWEEK),
-      analyticsEvent('pivot_interests_onboarding_completed', MIDWEEK),
-      analyticsEvent('pivot_calendar_add', MIDWEEK),
-      analyticsEvent('pivot_calendar_add', MIDWEEK),
-      analyticsEvent('pivot_invite_share', MIDWEEK),
-      analyticsEvent('pivot_invite_copy', MIDWEEK),
-      analyticsEvent('pivot_invite_share', new Date(start.getTime() - 1)),
+      analyticsEvent('interests:update', MIDWEEK),
+      analyticsEvent('interests:update', MIDWEEK),
+      analyticsEvent('event:calendar_add', MIDWEEK),
+      analyticsEvent('event:calendar_add', MIDWEEK),
+      analyticsEvent('invite:share', MIDWEEK),
+      analyticsEvent('invite:link_copy', MIDWEEK),
+      analyticsEvent('invite:share', new Date(start.getTime() - 1)),
     ]);
 
     const metrics = await aggregateEngagementMetrics({ db }, BATCH_WEEK);

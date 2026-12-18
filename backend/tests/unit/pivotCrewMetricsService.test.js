@@ -89,6 +89,7 @@ describe('pivotCrewMetricsService (Task 6.2)', () => {
     const userA = await User.create({ name: 'A', email: 'a@test.com', username: 'user_a' });
     const userB = await User.create({ name: 'B', email: 'b@test.com', username: 'user_b' });
     const userC = await User.create({ name: 'C', email: 'c@test.com', username: 'user_c' });
+    const userD = await User.create({ name: 'D', email: 'd@test.com', username: 'user_d' });
     const crew = await PivotCrew.create({
       name: 'Friday crew',
       createdBy: userA._id,
@@ -137,6 +138,16 @@ describe('pivotCrewMetricsService (Task 6.2)', () => {
         joinedAt: new Date('2026-07-22T12:00:00.000Z'),
       },
       {
+        // Invited the week before, joined this week: belongs to last week's invite cohort.
+        crewId: crew._id,
+        userId: userD._id,
+        inviteToken: 'token-d',
+        status: 'active',
+        role: 'member',
+        invitedAt: new Date('2026-07-10T12:00:00.000Z'),
+        joinedAt: new Date('2026-07-21T12:00:00.000Z'),
+      },
+      {
         crewId: crew._id,
         userId: null,
         inviteToken: 'token-invited',
@@ -165,7 +176,7 @@ describe('pivotCrewMetricsService (Task 6.2)', () => {
     await AnalyticsEvent.create([
       {
         event_id: 'cross-crew-view-1',
-        event: 'pivot_cross_crew_surface_view',
+        event: 'crew:overlap_badge_view',
         ts: new Date('2026-07-23T18:00:00.000Z'),
         anonymous_id: 'anon-1',
         session_id: 'sess-1',
@@ -173,11 +184,11 @@ describe('pivotCrewMetricsService (Task 6.2)', () => {
         app_version: '1.0.0',
         build: '1',
         env: 'dev',
-        properties: { batchWeek },
+        properties: { batch_week: batchWeek },
       },
       {
         event_id: 'cross-crew-view-2',
-        event: 'pivot_cross_crew_surface_view',
+        event: 'crew:overlap_badge_view',
         ts: new Date('2026-07-24T18:00:00.000Z'),
         anonymous_id: 'anon-2',
         session_id: 'sess-2',
@@ -185,8 +196,14 @@ describe('pivotCrewMetricsService (Task 6.2)', () => {
         app_version: '1.0.0',
         build: '1',
         env: 'dev',
-        properties: { batchWeek },
+        properties: { batch_week: batchWeek },
       },
+    ]);
+
+    const { _id, ...view } = await AnalyticsEvent.findOne({ event_id: 'cross-crew-view-1' }).lean();
+    await AnalyticsEvent.create([
+      { ...view, event_id: 'wrong-batch', properties: { batch_week: '2026-W29' } },
+      { ...view, event_id: 'outside-week', ts: new Date('2026-07-19T18:00:00.000Z') },
     ]);
 
     const result = await aggregateTenantCrewMetrics({}, tenant, batchWeek);
@@ -201,7 +218,7 @@ describe('pivotCrewMetricsService (Task 6.2)', () => {
     expect(result.kpis.judgementConfirmRate.proposed).toBe(1);
     expect(result.kpis.invitedJoinRate.sent).toBe(2);
     expect(result.kpis.invitedJoinRate.resolved).toBe(1);
-    expect(result.kpis.crossCrewSurfaces.views).toBe(2);
+    expect(result.kpis.crossCrewSurfaces).toEqual({ views: 2 });
     expect(result.totalCrews).toBe(1);
   });
 
@@ -212,7 +229,7 @@ describe('pivotCrewMetricsService (Task 6.2)', () => {
         quorumHitRate: { rate: 0.8 },
         judgementConfirmRate: { rate: 0.6 },
         invitedJoinRate: { rate: 0.25 },
-        crossCrewSurfaces: { views: 10, clicks: 0 },
+        crossCrewSurfaces: { views: 10 },
       },
     };
     const previous = {
@@ -221,7 +238,7 @@ describe('pivotCrewMetricsService (Task 6.2)', () => {
         quorumHitRate: { rate: 0.5 },
         judgementConfirmRate: { rate: 0.5 },
         invitedJoinRate: { rate: 0.2 },
-        crossCrewSurfaces: { views: 6, clicks: 0 },
+        crossCrewSurfaces: { views: 6 },
       },
     };
 

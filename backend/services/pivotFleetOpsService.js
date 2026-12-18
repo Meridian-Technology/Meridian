@@ -237,7 +237,6 @@ function rollupCrewMetrics(okRows, batchWeek) {
     resolved: 0,
     sent: 0,
     views: 0,
-    clicks: 0,
     deciding: 0,
     swapped: 0,
     swapsUsed: 0,
@@ -257,7 +256,6 @@ function rollupCrewMetrics(okRows, batchWeek) {
     totals.resolved += kpis.invitedJoinRate?.resolved ?? 0;
     totals.sent += kpis.invitedJoinRate?.sent ?? 0;
     totals.views += kpis.crossCrewSurfaces?.views ?? 0;
-    totals.clicks += kpis.crossCrewSurfaces?.clicks ?? 0;
     totals.deciding += kpis.consensus?.deciding ?? 0;
     totals.swapped += kpis.consensus?.swapped ?? 0;
     totals.swapsUsed += kpis.consensus?.swapsUsed ?? 0;
@@ -300,8 +298,6 @@ function rollupCrewMetrics(okRows, batchWeek) {
       },
       crossCrewSurfaces: {
         views: totals.views,
-        clicks: totals.clicks,
-        clickThroughRate: rateOrNull(totals.clicks, totals.views),
       },
     },
   };

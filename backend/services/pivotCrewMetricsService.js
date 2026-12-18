@@ -5,6 +5,8 @@ const { normalizeBatchWeek } = require('./pivotWeeklySnapshotService');
 const { mergePivotCrewConfig } = require('../utilities/pivotCrewConfig');
 const { isoWeekToUtcRange, shiftIsoWeek } = require('../utilities/pivotIsoWeek');
 
+const { JUST_GO_ANALYTICS_EVENTS: EVENTS } = require('../utilities/justGoAnalyticsEvents');
+
 const PROPOSED_JUDGEMENT_STATUSES = new Set([
   'proposed',
   'split',
@@ -66,24 +68,18 @@ async function countCrossCrewAnalytics(AnalyticsEvent, batchWeek, { start, end }
   const baseMatch = {
     ts: { $gte: start, $lt: end },
     $or: [
-      { 'properties.batchWeek': batchWeek },
-      { 'properties.batchWeek': { $exists: false } },
-      { 'properties.batchWeek': null },
+      { 'properties.batch_week': batchWeek },
+      { 'properties.batch_week': { $exists: false } },
+      { 'properties.batch_week': null },
     ],
   };
 
-  const [views, clicks] = await Promise.all([
-    AnalyticsEvent.countDocuments({
-      ...baseMatch,
-      event: 'pivot_cross_crew_surface_view',
-    }),
-    AnalyticsEvent.countDocuments({
-      ...baseMatch,
-      event: 'pivot_cross_crew_surface_click',
-    }),
-  ]);
+  const views = await AnalyticsEvent.countDocuments({
+    ...baseMatch,
+    event: EVENTS.OVERLAP_BADGE_VIEW,
+  });
 
-  return { views, clicks };
+  return { views };
 }
 
 /**
@@ -125,9 +121,10 @@ async function aggregateTenantCrewMetrics(req, tenant, batchWeek) {
       invitedAt: { $gte: start, $lt: end },
       $or: [{ status: 'invited' }, { $expr: { $gt: ['$joinedAt', '$invitedAt'] } }],
     }),
+    // Same cohort as invitesSent (invited this week), so the rate cannot pass 100%.
     PivotCrewMembership.countDocuments({
       status: 'active',
-      joinedAt: { $gte: start, $lt: end },
+      invitedAt: { $gte: start, $lt: end },
       $expr: { $gt: ['$joinedAt', '$invitedAt'] },
     }),
     PivotCrew.countDocuments({ tenantKey, archivedAt: null }),
@@ -136,7 +133,7 @@ async function aggregateTenantCrewMetrics(req, tenant, batchWeek) {
         `[pivotCrewMetrics] cross-crew analytics failed tenant=${tenantKey} batchWeek=${batchWeek}:`,
         error,
       );
-      return { views: 0, clicks: 0 };
+      return { views: 0 };
     }),
   ]);
 
@@ -200,8 +197,6 @@ async function aggregateTenantCrewMetrics(req, tenant, batchWeek) {
     },
     crossCrewSurfaces: {
       views: crossCrewAnalytics.views,
-      clicks: crossCrewAnalytics.clicks,
-      clickThroughRate: rateOrNull(crossCrewAnalytics.clicks, crossCrewAnalytics.views),
     },
   };
 

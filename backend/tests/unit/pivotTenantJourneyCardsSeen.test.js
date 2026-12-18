@@ -20,6 +20,9 @@ const { aggregateTenantOverview } = require('../../services/pivotAdminOverviewSe
 const {
   aggregateMedianCardsSeen,
   getJourneyOverview,
+  getJourneyFunnel,
+  getJourneyPath,
+  getUserJourneyHistory,
 } = require('../../services/pivotTenantJourneyService');
 const { isoWeekToUtcRange } = require('../../utilities/pivotIsoWeek');
 
@@ -118,7 +121,7 @@ describe('median cards seen from deck impressions, on a real Mongo', () => {
     expect(await aggregateMedianCardsSeen(interactions('nyc'), BATCH_WEEK)).toBeNull();
   });
 
-  it('ignores pivot_card_view analytics events', async () => {
+  it('ignores deck:card_view analytics events', async () => {
     const { start } = isoWeekToUtcRange(BATCH_WEEK);
     const ts = new Date(start.getTime() + 24 * 60 * 60 * 1000);
     const viewer = id();
@@ -126,11 +129,11 @@ describe('median cards seen from deck impressions, on a real Mongo', () => {
     // The old source: card views logged by the app in the same week and city.
     await analyticsEvents('nyc').collection.insertMany(
       Array.from({ length: 6 }, (_, index) => ({
-        event: 'pivot_card_view',
+        event: 'deck:card_view',
         event_id: `card-view-${index}`,
         ts,
         user_id: String(viewer),
-        properties: { batchWeek: BATCH_WEEK, eventId: String(id()) },
+        properties: { batch_week: BATCH_WEEK, event_id: String(id()) },
         app: 'justgo',
         env: 'prod',
       })),
@@ -157,5 +160,43 @@ describe('median cards seen from deck impressions, on a real Mongo', () => {
 
     expect(connectToDatabase).toHaveBeenCalledWith('nyc');
     expect(result.data.kpis.medianCardsSeen).toBe(2);
+  });
+
+  it('reads new-format funnel, path and history rows within the selected batch week', async () => {
+    const user = id();
+    const eventId = id();
+    const { User } = getModels({ db: cities.nyc }, 'User');
+    await User.collection.insertOne({ _id: user, name: 'Journey reader' });
+    const { start } = isoWeekToUtcRange(BATCH_WEEK);
+    const names = ['deck:card_view', 'deck:card_interested', 'event:ticket_open', 'event:registration_confirm'];
+    const rows = names.map((event, index) => ({
+      event, event_id: `journey-${index}`, user_id: user, session_id: 'journey-session',
+      ts: new Date(start.getTime() + 1000 * index),
+      properties: { batch_week: BATCH_WEEK, event_id: String(eventId) },
+    }));
+    // Same timestamp range, different batch: it must not enter the path or history.
+    rows.push({ ...rows[1], event_id: 'wrong-batch', ts: new Date(start.getTime() + 500),
+      event: 'deck:card_pass', properties: { batch_week: '2026-W27' } });
+    rows.push({ ...rows[0], event_id: 'other-user', user_id: id(), session_id: 'other-session',
+      properties: { batch_week: '2026-W27' } });
+    rows.push({ ...rows[0], event_id: 'outside-week', user_id: id(),
+      ts: new Date(start.getTime() - 1) });
+    await analyticsEvents('nyc').collection.insertMany(rows);
+
+    const options = { tenantKey: 'nyc', batchWeek: BATCH_WEEK };
+    const funnel = await getJourneyFunnel({}, options);
+    expect(funnel.data.steps.map(({ event, count }) => ({ event, count })))
+      .toEqual(names.map(event => ({ event, count: 1 })));
+
+    for (const startingPoint of ['deck_open', 'deck:card_view']) {
+      const path = await getJourneyPath({}, { ...options, startingPoint });
+      expect(path.data).toMatchObject({ startingPoint: 'deck:card_view', startCount: 1,
+        nextSteps: [{ event: 'deck:card_interested', count: 1 }] });
+    }
+
+    const history = await getUserJourneyHistory({}, { ...options, userId: String(user) });
+    expect(history.data.analytics).toHaveLength(4);
+    expect(history.data.analytics[0]).toMatchObject({ event: 'event:registration_confirm',
+      eventId: String(eventId), batchWeek: BATCH_WEEK, sessionId: 'journey-session' });
   });
 });

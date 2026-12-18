@@ -172,7 +172,7 @@ describe('PivotFleetOverviewPage', () => {
               quorumHitRate: { rate: 0.5, quorumMet: 1, activeCrews: 2 },
               judgementConfirmRate: { rate: 0.5, confirmed: 1, proposed: 2 },
               invitedJoinRate: { rate: 0.75, resolved: 3, sent: 4 },
-              crossCrewSurfaces: { views: 6, clicks: 2 },
+              crossCrewSurfaces: { views: 6 },
             },
           },
         },

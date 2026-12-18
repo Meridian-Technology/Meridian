@@ -75,7 +75,7 @@ function overviewBundle({
         judgementConfirmRate: { rate: 1, confirmed: 1, proposed: 1 },
         invitedJoinRate: { rate: 0.5, resolved: 1, sent: 2 },
         consensus: { deciding: 0, swapped: 0, swapsUsed: 0 },
-        crossCrewSurfaces: { views: 4, clicks: 1, clickThroughRate: 0.25 },
+        crossCrewSurfaces: { views: 4 },
       },
     },
   };
@@ -224,7 +224,7 @@ describe('rollupFleetOverview', () => {
           judgementConfirmRate: { rate: 0, confirmed: 0, proposed: 1 },
           invitedJoinRate: { rate: 1, resolved: 2, sent: 2 },
           consensus: { deciding: 1, swapped: 0, swapsUsed: 1 },
-          crossCrewSurfaces: { views: 2, clicks: 1, clickThroughRate: 0.5 },
+          crossCrewSurfaces: { views: 2 },
         },
       },
       dropSchedule: {
@@ -339,6 +339,7 @@ describe('rollupFleetOverview', () => {
       wau: 8,
     });
     expect(data.crewMetrics.vsPrevWeek).toBeNull();
+    expect(data.crewMetrics.kpis.crossCrewSurfaces).toEqual({ views: 6 });
   });
 
   it('picks the soonest drop and lists host live-week alerts', () => {

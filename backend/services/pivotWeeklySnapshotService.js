@@ -8,10 +8,12 @@ const { PIVOT_EVENT_FEATURE } = require('./pivotFeedbackService');
 const { toIsoWeek, isValidIsoWeek, isoWeekToUtcRange } = require('../utilities/pivotIsoWeek');
 const { PIVOT_FEED_INGEST_STATUS } = require('../utilities/pivotIngestStatus');
 
+const { JUST_GO_ANALYTICS_EVENTS: EVENTS } = require('../utilities/justGoAnalyticsEvents');
+
 /** Mobile analytics event names surfaced as Lab engagement metrics. */
 const ENGAGEMENT_EVENTS = {
-  calendarAdds: ['pivot_calendar_add'],
-  inviteShares: ['pivot_invite_share', 'pivot_invite_copy'],
+  calendarAdds: [EVENTS.CALENDAR_ADD],
+  inviteShares: [EVENTS.INVITE_SHARE, EVENTS.INVITE_LINK_COPY],
 };
 
 /**

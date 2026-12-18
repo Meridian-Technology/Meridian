@@ -1569,10 +1569,10 @@ describe('pivotAdminRoutes journeys', () => {
         tenantKey: 'nyc',
         batchWeek: '2026-W28',
         steps: [
-          { key: 'deck_open', event: 'pivot_card_view', count: 10 },
-          { key: 'card_interested', event: 'pivot_card_interested', count: 6 },
-          { key: 'external_open', event: 'pivot_external_open', count: 3 },
-          { key: 'registered', event: 'pivot_confirm_registered', count: 1 },
+          { key: 'deck_open', event: 'deck:card_view', count: 10 },
+          { key: 'card_interested', event: 'deck:card_interested', count: 6 },
+          { key: 'external_open', event: 'event:ticket_open', count: 3 },
+          { key: 'registered', event: 'event:registration_confirm', count: 1 },
         ],
       },
     });
@@ -1583,7 +1583,7 @@ describe('pivotAdminRoutes journeys', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data.steps).toHaveLength(4);
-    expect(response.body.data.steps[0].event).toBe('pivot_card_view');
+    expect(response.body.data.steps[0].event).toBe('deck:card_view');
   });
 
   it('GET /tenants/:tenantKey/journeys/path returns thin next-steps', async () => {
@@ -1591,9 +1591,9 @@ describe('pivotAdminRoutes journeys', () => {
       data: {
         tenantKey: 'nyc',
         batchWeek: '2026-W28',
-        startingPoint: 'pivot_card_view',
+        startingPoint: 'deck:card_view',
         startCount: 12,
-        nextSteps: [{ event: 'pivot_card_interested', count: 7 }],
+        nextSteps: [{ event: 'deck:card_interested', count: 7 }],
       },
     });
 
@@ -1602,7 +1602,7 @@ describe('pivotAdminRoutes journeys', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(response.body.data.nextSteps[0].event).toBe('pivot_card_interested');
+    expect(response.body.data.nextSteps[0].event).toBe('deck:card_interested');
     expect(getJourneyPath).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ startingPoint: 'deck_open' }),

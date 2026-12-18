@@ -20,6 +20,7 @@ const {
   resolveFunnelEventName,
   getJourneyOverview,
   getJourneyFunnel,
+  getJourneyPath,
   getUserJourneyHistory,
   wipeUserWeekIntents,
   searchJourneyUsers,
@@ -54,26 +55,31 @@ function chainFind(docs) {
 }
 
 describe('parseFunnelSteps / resolveFunnelEventName', () => {
-  it('maps plan aliases to real pivot event names', () => {
-    expect(resolveFunnelEventName('deck_open')).toBe('pivot_card_view');
-    expect(resolveFunnelEventName('card_interested')).toBe('pivot_card_interested');
-    expect(resolveFunnelEventName('external_open')).toBe('pivot_external_open');
-    expect(resolveFunnelEventName('registered')).toBe('pivot_confirm_registered');
+  it('maps plan aliases to new Just Go event names', () => {
+    expect(resolveFunnelEventName('deck_open')).toBe('deck:card_view');
+    expect(resolveFunnelEventName('card_interested')).toBe('deck:card_interested');
+    expect(resolveFunnelEventName('external_open')).toBe('event:ticket_open');
+    expect(resolveFunnelEventName('registered')).toBe('event:registration_confirm');
   });
 
   it('defaults to deck_open → registered steps', () => {
     const result = parseFunnelSteps();
     expect(result.steps).toHaveLength(4);
     expect(result.steps.map((s) => s.event)).toEqual([
-      'pivot_card_view',
-      'pivot_card_interested',
-      'pivot_external_open',
-      'pivot_confirm_registered',
+      'deck:card_view',
+      'deck:card_interested',
+      'event:ticket_open',
+      'event:registration_confirm',
     ]);
   });
 
   it('rejects unknown steps', () => {
     expect(parseFunnelSteps('nope').code).toBe('INVALID_STEPS');
+    expect(parseFunnelSteps('pivot_card_view').code).toBe('INVALID_STEPS');
+    expect(parseFunnelSteps('deck:card_view,event:ticket_open').steps).toEqual([
+      { key: 'deck:card_view', event: 'deck:card_view' },
+      { key: 'event:ticket_open', event: 'event:ticket_open' },
+    ]);
   });
 });
 
@@ -132,6 +138,8 @@ describe('getJourneyOverview', () => {
       'going',
     ]);
     expect(result.data.conversionRates.interestRate).toBe(0.3);
+    // 4 registered of 12 interested; in-app registrations never open the ticket link.
+    expect(result.data.conversionRates.registerRate).toBeCloseTo(4 / 12);
   });
 
   it('returns 404 for unknown tenant', async () => {
@@ -169,22 +177,22 @@ describe('getJourneyFunnel', () => {
     });
   });
 
-  it('returns pivot-named analytics steps for the city', async () => {
+  it('returns new-format analytics steps for the city', async () => {
     getModels.mockReturnValue({
       AnalyticsEvent: {
         aggregate: jest.fn().mockResolvedValue([
           {
             _id: USER_A,
             stream: [
-              'pivot_card_view',
-              'pivot_card_interested',
-              'pivot_external_open',
-              'pivot_confirm_registered',
+              'deck:card_view',
+              'deck:card_interested',
+              'event:ticket_open',
+              'event:registration_confirm',
             ],
           },
           {
             _id: USER_B,
-            stream: ['pivot_card_view', 'pivot_card_interested'],
+            stream: ['deck:card_view', 'deck:card_interested'],
           },
         ]),
       },
@@ -197,16 +205,51 @@ describe('getJourneyFunnel', () => {
 
     expect(result.error).toBeUndefined();
     expect(result.data.steps.map((s) => s.event)).toEqual([
-      'pivot_card_view',
-      'pivot_card_interested',
-      'pivot_external_open',
-      'pivot_confirm_registered',
+      'deck:card_view',
+      'deck:card_interested',
+      'event:ticket_open',
+      'event:registration_confirm',
     ]);
     expect(result.data.steps[0].count).toBe(2);
     expect(result.data.steps[1].count).toBe(2);
     expect(result.data.steps[2].count).toBe(1);
     expect(result.data.steps[3].count).toBe(1);
     expect(result.data.intentFunnel).toHaveLength(4);
+  });
+});
+
+describe('getJourneyPath', () => {
+  beforeEach(() => {
+    getModels.mockReset();
+    connectToDatabase.mockReset();
+    resolvePivotTenant.mockReset();
+    connectToDatabase.mockResolvedValue({});
+    resolvePivotTenant.mockResolvedValue({ tenant: TENANT });
+  });
+
+  it('keeps the batch_week filter on the next-step stream query', async () => {
+    const aggregate = jest.fn().mockResolvedValue([
+      { _id: 'session-1', stream: ['deck:card_view', 'deck:card_pass'] },
+    ]);
+    getModels.mockReturnValue({
+      AnalyticsEvent: {
+        countDocuments: jest.fn().mockResolvedValue(1),
+        distinct: jest.fn().mockResolvedValue(['session-1']),
+        aggregate,
+      },
+    });
+
+    await getJourneyPath(mockReq(), {
+      tenantKey: 'nyc',
+      batchWeek: BATCH_WEEK,
+      startingPoint: 'deck:card_view',
+    });
+
+    const match = aggregate.mock.calls[0][0][0].$match;
+    expect(match.$or).toEqual(expect.arrayContaining([{ 'properties.batch_week': BATCH_WEEK }]));
+    expect(match.$and[0].$or).toEqual(expect.arrayContaining([
+      { event: 'screen_view', 'context.screen': 'PivotWeek' },
+    ]));
   });
 });
 
