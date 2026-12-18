@@ -6,6 +6,7 @@ const {
   listHackEvents,
   getHackEvent,
   saveHackEvent,
+  setHackLive,
   createHackTeam,
   updateHackTeam,
   deleteHackTeam,
@@ -65,6 +66,7 @@ const teamId = (req) => req.params.teamId;
 router.get('/', handle((req) => listHackEvents(req)));
 router.get('/:eventId', handle((req) => getHackEvent(req, eventId(req))));
 router.put('/:eventId', handle((req) => saveHackEvent(req, eventId(req), req.body)));
+router.put('/:eventId/live', handle((req) => setHackLive(req, eventId(req), req.body)));
 router.post('/:eventId/image', receiveImage, handle((req) => uploadHackImage(req, eventId(req), req.file)));
 router.post('/:eventId/teams', handle((req) => createHackTeam(req, eventId(req), req.body)));
 router.post('/:eventId/teams/reorder', handle((req) => reorderHackTeams(req, eventId(req), req.body)));

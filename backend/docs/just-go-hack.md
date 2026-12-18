@@ -46,11 +46,18 @@ Messages are lowercase, friendly, and safe to show in the UI.
     "brand": {
       "wordmarkUrl": "https://…png",       // nullable; white-on-transparent title art
       "coverUrl": "https://…jpg",          // nullable; hold / header art
-      "colors": {                          // all hex #RRGGBB; every key optional, client has defaults
-        "background": "#12020F", "surface": "#1E0A22", "text": "#FFFFFF",
-        "muted": "#B9A6C9", "accent": "#FF3DB8", "accentText": "#12020F",
-        "gradient": ["#00E5FF", "#5B2BFF", "#FF2BD6", "#FF3B1F", "#FFE600"]
-      }
+      "colors": {                          // all hex #RRGGBB; every key optional, the clip falls back to Just Go's tones
+        "background": "#180709", "surface": "#261316", "text": "#FCFCF0",
+        "muted": "#B8AFA6", "accent": "#F2EF11", "accentText": "#180709",
+        "secondary": "#670598",            // the "just watching" block and the team step
+        "alert": "#F12E0A",                // the "pencils down" screen
+        "prompt": "#FCFCF0",               // the question screens (name, team name, code)
+        "gradient": ["#00E5FF", "#FFE600"] // legacy, unused by the night arc
+      },
+      "fonts": {                           // nullable urls to .otf/.ttf over https, loaded by the clip at runtime
+        "title": "https://…/ApfelGrotezk-Regular.otf",  // headlines, clock, team names (else Les Flos)
+        "mono": "https://…/FragmentMono-Regular.ttf"    // labels, kickers, small print (else Space Mono)
+      }                                    // use the partner's real fonts, licensed for app embedding (OFL is fine)
     },
     "copy": { "<key>": "string" },        // optional UI string overrides
     "features": { "vote": true, "schedule": true, "checkIn": true, "submit": true },
@@ -58,10 +65,28 @@ Messages are lowercase, friendly, and safe to show in the UI.
     "submit": {
       "mode": "demo",                      // "demo" | "closed". "demo": the clip's flow ends on a labelled screen, nothing uploads
       "message": "string"                   // shown at the end of the demo flow / on the closed screen
+    },
+    "phase": "hacking",                    // "doors" | "hacking" | "judging" | "demos" | "awards" | "wrap" | null (auto: derive from the times)
+    "demo": false,                         // true: a demo night. Each phone plays the whole night on its own ~2 min clock (phase, on-stage and awards are scripted on the phone) and writes nothing back: team, votes and submission stay on the phone. For a QR people try away from the event (accelerator application, App Review).
+    "onStageTeamId": "t_…",                // nullable; the team demoing now, always one of `teams`
+    "intro": {                             // nullable; the poster intro before onboarding
+      "layout": "backdrop",                // "poster" | "backdrop" | "card"
+      "imageUrl": "https://…",             // nullable
+      "imageEnd": 0.9,                     // nullable; 0.3–0.95, backdrop only: where the image fades into `color`
+      "color": "#1A1714",                  // nullable; the intro's background
+      "align": "left",                     // "left" | "center"
+      "presenter": { "name": "founders, inc.", "label": "{name} presents", "logoUrl": null }, // nullable; label nullable (≤40), name ≤60
+      "kicker": null,                      // nullable, ≤60
+      "title": "night hack",               // nullable, ≤60
+      "body": "come make something you want to show off.", // nullable, ≤200
+      "facts": [{ "label": "when", "value": "thu oct 30 · check-in 4pm" }], // ≤4; label ≤16, value ≤80
+      "cta": "step in",                    // nullable, ≤24
+      "link": { "label": "luma", "url": "https://…" } // nullable; label ≤24
     }
   },
   "announcement": { "id": "a1", "text": "pizza's here", "tone": "info", "url": null, "updatedAt": "ISO" }, // or null; tone: info | urgent
   "schedule": [{ "id": "s1", "at": "ISO", "title": "submissions due", "detail": null }],
+  "awards": [{ "teamId": "t_…", "place": 1, "title": "first place" }], // ≤10, by place; title nullable (≤40); [] when none
   "teams": [{                               // published teams only, in feed order
     "id": "t_…",
     "name": "string (≤40)",
@@ -83,6 +108,24 @@ Messages are lowercase, friendly, and safe to show in the UI.
 
 Unknown or closed events: `404` with `code: "HACK_NOT_FOUND"`. Drafts
 (`status: "draft"`) are 404 publicly.
+
+The night arc:
+
+- `event.phase` is set by the organizer from the admin page during the
+  night. `null` (the default) means auto: the clip works the phase out from
+  `startsAt`, `submissionsDueAt`, `endsAt` and the schedule. Events saved
+  before these fields existed read as `null`.
+- `event.onStageTeamId` is the team demoing right now, or `null`. It is
+  always the id of a team in `teams`: a team that is unpublished or deleted
+  reads as `null`.
+- `event.intro` is `null` or has every key above (missing pieces are
+  `null`, `facts` is `[]`). `{name}` in `presenter.label` is the clip's to
+  fill in with `presenter.name`. `imageEnd` is `null` unless `layout` is
+  `backdrop`.
+- `awards` is always present (`[]` when none), sorted by `place`; places
+  are whole numbers 1–10 and unique, and a team may win more than one. Only
+  published teams appear. It's sent whatever the phase; the clip decides
+  when to show it.
 
 ### Writes (need `X-JustGo-Device`)
 
@@ -132,11 +175,24 @@ Other error codes the clip may see (all with a friendly `message`):
   with their join `code`; member devices hidden, shown only as
   `checkedIn: true`), vote counts, open reports, totals.
 - `PUT /:eventId` — create/update: `{ event, status, announcement, schedule,
-  create }`. `event` is everything under the snapshot's `event` but `id`;
+  awards, create }`. `event` is everything under the snapshot's `event` but `id`;
   `status` is `draft | open | closed` (new events default to `draft`);
   `announcement` is `{ text, tone, url }` or null (its `id` changes only
-  when the words change); `create: true` refuses an id that's taken.
+  when the words change); `awards` is `[{ teamId, place, title }]` (left
+  out: kept as stored); `create: true` refuses an id that's taken.
   `backend/docs/just-go-hack-night-hack.example.json` is a ready body.
+  Validation: an unknown `phase`, intro `layout`/`align`, a non-https intro
+  image, logo or link, a bad intro `color`, `imageEnd` outside 0.3–0.95,
+  more than 4 facts, or a bad/duplicate award `place` is a 400 with
+  reasons. Blank intro pieces (a fact missing half, a presenter without a
+  name) are dropped. An `onStageTeamId` or award `teamId` that isn't a team
+  of this event is dropped; one that's unpublished is kept but left out of
+  the snapshot until it's published.
+- `PUT /:eventId/live` — `{ phase, onStageTeamId }`, either or both: the
+  live controls. Changes only those two fields, so they can be flipped
+  during the demos without saving the rest of the form. `onStageTeamId`
+  must be a team of this event (`404 HACK_TEAM_NOT_FOUND`) or null. Returns
+  the full event like `GET`.
 - `POST /:eventId/teams`, `PUT /:eventId/teams/:teamId`,
   `DELETE /:eventId/teams/:teamId` — edit team cards and `published`. A PUT
   keeps fields it leaves out. A PUT that sends `members` must send the
@@ -147,8 +203,9 @@ Other error codes the clip may see (all with a friendly `message`):
 - `POST /:eventId/teams/:teamId/video/upload`,
   `POST /:eventId/teams/:teamId/video`, `DELETE /:eventId/teams/:teamId/video`
   — see Video below. Removing a video unpublishes the team.
-- `POST /:eventId/image` — wordmark / cover / poster images (same pipeline as
-  live events' image upload), stored under `justgo-hack/<eventId>/images/`.
+- `POST /:eventId/image` — wordmark / cover / poster / intro / presenter
+  logo images (same pipeline as live events' image upload), stored under
+  `justgo-hack/<eventId>/images/`.
 - `POST /:eventId/reports/:reportId/resolve`.
 
 ## Video

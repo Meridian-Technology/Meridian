@@ -9,6 +9,9 @@ const {
   parseStatus,
   parseAnnouncement,
   parseSchedule,
+  parseAwards,
+  parsePhase,
+  PHASES,
   parseTeamCard,
   makeCode,
   makeTeamId,
@@ -157,6 +160,7 @@ async function getHackEvent(req, eventId) {
         definition: event.definition,
         announcement: event.announcement || null,
         schedule: event.schedule || [],
+        awards: event.awards || [],
         createdAt: event.createdAt,
         updatedAt: event.updatedAt,
       },
@@ -179,10 +183,19 @@ async function getHackEvent(req, eventId) {
   };
 }
 
+/** This event's team ids (published or not). */
+async function eventTeamIds(req, eventId) {
+  const teams = await models(req).JustGoHackTeam.find({ eventId }).select('teamId').limit(MAX_TEAMS_LISTED).lean();
+  return new Set(teams.map((team) => team.teamId));
+}
+
 /**
  * Creates or updates an event: `{event, status, announcement, schedule,
- * create}`. `create: true` refuses an id that's taken, so a new event
- * can't overwrite another by accident. New events start as drafts.
+ * awards, create}`. `create: true` refuses an id that's taken, so a new
+ * event can't overwrite another by accident. New events start as drafts.
+ * Awards left out keep their stored value. The team on stage and award
+ * winners that aren't teams of this event are dropped; ones that aren't
+ * published stay stored but the snapshot leaves them out until they are.
  */
 async function saveHackEvent(req, eventId, body = {}) {
   if (!EVENT_ID.test(eventId || '')) {
@@ -195,6 +208,8 @@ async function saveHackEvent(req, eventId, body = {}) {
   if (body.status !== undefined && !status) errors.push('status: draft, open or closed');
   const schedule = parseSchedule(body.schedule);
   if (schedule.errors) errors.push(...schedule.errors);
+  const awards = body.awards === undefined ? null : parseAwards(body.awards);
+  if (awards?.errors) errors.push(...awards.errors);
 
   const { JustGoHackEvent } = models(req);
   const existing = await JustGoHackEvent.findOne({ eventId }).lean();
@@ -203,19 +218,49 @@ async function saveHackEvent(req, eventId, body = {}) {
   if (announcement.errors) errors.push(...announcement.errors);
   if (errors.length) return invalid('The event has problems.', { errors });
 
+  const teamIds = existing ? await eventTeamIds(req, eventId) : new Set();
+  const definition = { ...parsed.event };
+  if (!teamIds.has(definition.onStageTeamId)) definition.onStageTeamId = null;
+  const keptAwards = (awards ? awards.awards : existing?.awards || []).filter((award) => teamIds.has(award.teamId));
+
   await JustGoHackEvent.updateOne(
     { eventId },
     {
       $set: {
-        definition: parsed.event,
+        definition,
         status: status || existing?.status || 'draft',
         announcement: announcement.announcement,
         schedule: schedule.schedule,
+        awards: keptAwards,
       },
       $setOnInsert: { eventId },
     },
     { upsert: true },
   );
+  changed(eventId);
+  return getHackEvent(req, eventId);
+}
+
+/**
+ * The live controls: `{phase, onStageTeamId}`, either or both. Changes only
+ * those two, so flipping the phase mid-demo can't overwrite (or be held up
+ * by) other edits to the event.
+ */
+async function setHackLive(req, eventId, body = {}) {
+  if (!(await findEvent(req, eventId))) return EVENT_NOT_FOUND;
+  const set = {};
+  if (body.phase !== undefined) {
+    const phase = parsePhase(body.phase);
+    if (phase === undefined) return invalid(`The phase is one of ${PHASES.join(', ')}, or auto.`);
+    set['definition.phase'] = phase;
+  }
+  if (body.onStageTeamId !== undefined) {
+    const teamId = body.onStageTeamId || null;
+    if (teamId && !(await findTeam(req, eventId, teamId))) return TEAM_NOT_FOUND;
+    set['definition.onStageTeamId'] = teamId;
+  }
+  if (!Object.keys(set).length) return invalid('Send a phase or an onStageTeamId.');
+  await models(req).JustGoHackEvent.updateOne({ eventId }, { $set: set });
   changed(eventId);
   return getHackEvent(req, eventId);
 }
@@ -439,6 +484,7 @@ module.exports = {
   listHackEvents,
   getHackEvent,
   saveHackEvent,
+  setHackLive,
   createHackTeam,
   updateHackTeam,
   deleteHackTeam,

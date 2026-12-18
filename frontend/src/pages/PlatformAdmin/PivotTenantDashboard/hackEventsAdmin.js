@@ -20,14 +20,34 @@ export const HACK_COLOR_FIELDS = Object.freeze([
   { key: 'muted', label: 'Quiet text' },
   { key: 'accent', label: 'Accent' },
   { key: 'accentText', label: 'Text on accent' },
+  { key: 'secondary', label: 'Second colour' },
+  { key: 'alert', label: 'Pencils down' },
+  { key: 'prompt', label: 'Question screens' },
 ]);
-export const HACK_LIMITS = Object.freeze({ members: 4, links: 4, teamLinks: 4, tools: 8, schedule: 30, gradient: 6 });
+export const HACK_LIMITS = Object.freeze({ members: 4, links: 4, teamLinks: 4, tools: 8, schedule: 30, gradient: 6, facts: 4, awards: 10 });
+
+/** The night's arc. `''` is auto: the clip works the phase out from the times. */
+export const HACK_PHASES = Object.freeze([
+  { value: '', label: 'Auto', hint: 'The clip works the phase out from the start, submissions-due and end times.' },
+  { value: 'doors', label: 'Doors', hint: 'People are arriving, checking in and forming teams.' },
+  { value: 'hacking', label: 'Hacking', hint: 'Teams are building until submissions are due.' },
+  { value: 'judging', label: 'Judging', hint: 'Submissions are in and the judges are looking.' },
+  { value: 'demos', label: 'Demos', hint: 'Teams are demoing on stage: set who’s on stage now.' },
+  { value: 'awards', label: 'Awards', hint: 'Winners are being announced: fill in the awards first.' },
+  { value: 'wrap', label: 'Wrap', hint: 'The night is over. Thanks for coming.' },
+]);
+export const HACK_INTRO_LAYOUTS = Object.freeze([
+  { value: 'poster', label: 'Poster: the image as a poster, words under it' },
+  { value: 'backdrop', label: 'Backdrop: the image behind the words, fading out' },
+  { value: 'card', label: 'Card: the image on a card' },
+]);
+export const HACK_INTRO_IMAGE_END = Object.freeze({ min: 0.3, max: 0.95 });
 
 const enc = encodeURIComponent;
 
 export function hackEventPaths(eventId) {
   const base = `${HACK_EVENTS_PATH}/${enc(eventId)}`;
-  return { event: base, image: `${base}/image`, teams: `${base}/teams`, reorder: `${base}/teams/reorder` };
+  return { event: base, live: `${base}/live`, image: `${base}/image`, teams: `${base}/teams`, reorder: `${base}/teams/reorder` };
 }
 
 export function hackTeamPaths(eventId, teamId) {
@@ -55,6 +75,88 @@ function toIso(value) {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+export function blankIntro() {
+  return {
+    enabled: false,
+    layout: 'poster',
+    imageUrl: '',
+    imageEnd: '',
+    color: '',
+    align: 'left',
+    presenterName: '',
+    presenterLabel: '',
+    presenterLogoUrl: '',
+    kicker: '',
+    title: '',
+    body: '',
+    facts: [],
+    cta: '',
+    linkLabel: '',
+    linkUrl: '',
+  };
+}
+
+/** The stored `intro` (or null) → its part of the form. */
+export function introForm(intro) {
+  if (!intro || typeof intro !== 'object') return blankIntro();
+  return {
+    enabled: true,
+    layout: HACK_INTRO_LAYOUTS.some((layout) => layout.value === intro.layout) ? intro.layout : 'poster',
+    imageUrl: text(intro.imageUrl),
+    imageEnd: Number.isFinite(intro.imageEnd) ? String(intro.imageEnd) : '',
+    color: text(intro.color),
+    align: intro.align === 'center' ? 'center' : 'left',
+    presenterName: text(intro.presenter?.name),
+    presenterLabel: text(intro.presenter?.label),
+    presenterLogoUrl: text(intro.presenter?.logoUrl),
+    kicker: text(intro.kicker),
+    title: text(intro.title),
+    body: text(intro.body),
+    facts: (intro.facts || []).map((fact) => ({ label: text(fact.label), value: text(fact.value) })),
+    cta: text(intro.cta),
+    linkLabel: text(intro.link?.label),
+    linkUrl: text(intro.link?.url),
+  };
+}
+
+/** The form's intro → `event.intro`, or null when it's switched off. */
+export function introBody(form) {
+  if (!form?.enabled) return null;
+  const imageEnd = trim(form.imageEnd) === '' ? null : Number(form.imageEnd);
+  const presenterName = trim(form.presenterName);
+  const linkLabel = trim(form.linkLabel);
+  const linkUrl = trim(form.linkUrl);
+  return {
+    layout: form.layout,
+    imageUrl: trim(form.imageUrl) || null,
+    imageEnd: form.layout === 'backdrop' && Number.isFinite(imageEnd) ? imageEnd : null,
+    color: trim(form.color) || null,
+    align: form.align,
+    presenter: presenterName
+      ? { name: presenterName, label: trim(form.presenterLabel) || null, logoUrl: trim(form.presenterLogoUrl) || null }
+      : null,
+    kicker: trim(form.kicker) || null,
+    title: trim(form.title) || null,
+    body: trim(form.body) || null,
+    facts: (form.facts || [])
+      .map((fact) => ({ label: trim(fact.label), value: trim(fact.value) }))
+      .filter((fact) => fact.label || fact.value),
+    cta: trim(form.cta) || null,
+    link: linkLabel || linkUrl ? { label: linkLabel, url: linkUrl } : null,
+  };
+}
+
+export function blankAward(place = 1) {
+  return { place: String(place), teamId: '', title: '' };
+}
+
+/** The next place nobody has yet, or 1. */
+export function nextAwardPlace(awards) {
+  const taken = new Set((awards || []).map((award) => Number(award.place)));
+  for (let place = 1; place <= HACK_LIMITS.awards; place += 1) if (!taken.has(place)) return place;
+  return 1;
+}
+
 export function blankHackForm() {
   return {
     status: 'draft',
@@ -70,21 +172,27 @@ export function blankHackForm() {
     coverUrl: '',
     colors: Object.fromEntries(HACK_COLOR_FIELDS.map(({ key }) => [key, ''])),
     gradient: [],
+    fonts: { title: '', mono: '' },
     copyText: '',
     features: { vote: true, schedule: true, checkIn: true, submit: true },
     votingOpen: true,
+    demo: false,
     submitMode: 'demo',
     submitMessage: '',
     announcement: { text: '', tone: 'info', url: '' },
     schedule: [],
+    phase: '',
+    onStageTeamId: '',
+    intro: blankIntro(),
+    awards: [],
   };
 }
 
 /**
- * `{status, definition, announcement, schedule}` (the admin's event, or a
- * pasted definition's `event` and friends) → the form.
+ * `{status, definition, announcement, schedule, awards}` (the admin's
+ * event, or a pasted definition's `event` and friends) → the form.
  */
-export function hackFormFromEvent({ status, definition = {}, announcement, schedule } = {}) {
+export function hackFormFromEvent({ status, definition = {}, announcement, schedule, awards } = {}) {
   const blank = blankHackForm();
   const colors = definition.brand?.colors || {};
   const copy = definition.copy && Object.keys(definition.copy).length ? JSON.stringify(definition.copy, null, 2) : '';
@@ -103,9 +211,11 @@ export function hackFormFromEvent({ status, definition = {}, announcement, sched
     coverUrl: text(definition.brand?.coverUrl),
     colors: Object.fromEntries(HACK_COLOR_FIELDS.map(({ key }) => [key, text(colors[key])])),
     gradient: Array.isArray(colors.gradient) ? colors.gradient.map(text) : [],
+    fonts: { title: text(definition.brand?.fonts?.title), mono: text(definition.brand?.fonts?.mono) },
     copyText: copy,
     features: { ...blank.features, ...(definition.features || {}) },
     votingOpen: definition.voting?.open !== false,
+    demo: definition.demo === true,
     submitMode: definition.submit?.mode === 'closed' ? 'closed' : 'demo',
     submitMessage: text(definition.submit?.message),
     announcement: announcement
@@ -117,6 +227,12 @@ export function hackFormFromEvent({ status, definition = {}, announcement, sched
       title: text(item.title),
       detail: text(item.detail),
     })),
+    phase: HACK_PHASES.some((phase) => phase.value && phase.value === definition.phase) ? definition.phase : '',
+    onStageTeamId: text(definition.onStageTeamId),
+    intro: introForm(definition.intro),
+    awards: (awards || [])
+      .map((award) => ({ place: String(award.place ?? ''), teamId: text(award.teamId), title: text(award.title) }))
+      .sort((a, b) => Number(a.place) - Number(b.place)),
   };
 }
 
@@ -156,11 +272,20 @@ export function hackBodyFromForm(form) {
         links: (form.links || [])
           .map((link) => ({ label: trim(link.label), url: trim(link.url) }))
           .filter((link) => link.label || link.url),
-        brand: { wordmarkUrl: trim(form.wordmarkUrl) || null, coverUrl: trim(form.coverUrl) || null, colors },
+        brand: {
+          wordmarkUrl: trim(form.wordmarkUrl) || null,
+          coverUrl: trim(form.coverUrl) || null,
+          colors,
+          fonts: { title: trim(form.fonts?.title) || null, mono: trim(form.fonts?.mono) || null },
+        },
         copy,
         features: { ...form.features },
         voting: { open: Boolean(form.votingOpen) },
         submit: { mode: form.submitMode, message: trim(form.submitMessage) || undefined },
+        phase: form.phase || null,
+        onStageTeamId: form.onStageTeamId || null,
+        intro: introBody(form.intro),
+        demo: Boolean(form.demo),
       },
       announcement: announcementText
         ? { text: announcementText, tone: form.announcement.tone, url: trim(form.announcement.url) || null }
@@ -168,6 +293,10 @@ export function hackBodyFromForm(form) {
       schedule: (form.schedule || [])
         .filter((item) => trim(item.title) || item.at)
         .map((item) => ({ id: trim(item.id) || undefined, at: toIso(item.at), title: trim(item.title), detail: trim(item.detail) || null })),
+      awards: (form.awards || [])
+        .filter((award) => award.teamId)
+        .map((award) => ({ teamId: award.teamId, place: Number(award.place), title: trim(award.title) || null }))
+        .sort((a, b) => a.place - b.place),
     },
   };
 }
@@ -193,6 +322,7 @@ export function hackFormFromJson(raw) {
       definition: parsed.event,
       announcement: parsed.announcement,
       schedule: parsed.schedule,
+      awards: parsed.awards,
     }),
   };
 }
@@ -260,6 +390,22 @@ export function hackTeamBody(form) {
     tools: toolsFromText(form.toolsText),
     membersAt: form.membersAt || null,
   };
+}
+
+/**
+ * Teams to pick from for the stage or an award: the published ones, plus
+ * any already picked that aren't (so the select shows what's stored).
+ */
+export function hackTeamChoices(teams, pickedIds = []) {
+  const choices = (teams || []).filter((team) => team.published).map((team) => ({ id: team.id, label: team.name }));
+  const shown = new Set(choices.map((choice) => choice.id));
+  for (const id of pickedIds) {
+    if (!id || shown.has(id)) continue;
+    shown.add(id);
+    const team = (teams || []).find((each) => each.id === id);
+    choices.push({ id, label: team ? `${team.name} (unpublished: hidden in the clip)` : 'A deleted team' });
+  }
+  return choices;
 }
 
 /** Where a team stands, in a few words: `{label, tone}`. */

@@ -15,9 +15,18 @@ const TEAM_ID = /^t_[A-Za-z0-9]{6,32}$/;
 const COLOR = /^#[0-9A-Fa-f]{6}$/;
 const COPY_KEY = /^[A-Za-z0-9_.-]{1,48}$/;
 const STATUSES = ['draft', 'open', 'closed'];
-const COLOR_KEYS = ['background', 'surface', 'text', 'muted', 'accent', 'accentText'];
+// `secondary`, `alert` and `prompt` dress the clip's scene blocks (the watcher
+// choice and team step, pencils down, the question screens).
+const COLOR_KEYS = ['background', 'surface', 'text', 'muted', 'accent', 'accentText', 'secondary', 'alert', 'prompt'];
+/** The night's own type, loaded by the clip at runtime (.otf/.ttf over https). */
+const FONT_KEYS = ['title', 'mono'];
 const SUBMIT_MODES = ['demo', 'closed'];
 const TONES = ['info', 'urgent'];
+/** The night's arc, in order. `null` on the event means "auto": the clip works it out from the times. */
+const PHASES = ['doors', 'hacking', 'judging', 'demos', 'awards', 'wrap'];
+const INTRO_LAYOUTS = ['poster', 'backdrop', 'card'];
+const INTRO_ALIGNS = ['left', 'center'];
+const INTRO_IMAGE_END = Object.freeze({ min: 0.3, max: 0.95 });
 
 /** No 0/O/1/I: codes are read off a phone and typed into another. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -49,6 +58,18 @@ const LIMITS = Object.freeze({
   tool: 24,
   reason: 280,
   gradient: 6,
+  introTitle: 60,
+  introKicker: 60,
+  introBody: 200,
+  presenterName: 60,
+  presenterLabel: 40,
+  facts: 4,
+  factLabel: 16,
+  factValue: 80,
+  cta: 24,
+  awards: 10,
+  awardPlace: 10,
+  awardTitle: 40,
 });
 
 const DEFAULT_SUBMIT_MESSAGE = {
@@ -141,6 +162,115 @@ function flag(value, fallback = true) {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+/** `#RRGGBB` (uppercased), `null` for empty, or `undefined` when it isn't a colour. */
+function colorOrNull(value) {
+  if (value === undefined || value === null || value === '') return null;
+  return COLOR.test(String(value)) ? String(value).toUpperCase() : undefined;
+}
+
+/** `https://…`, `null` for empty, or `undefined` when it isn't an https url. */
+function urlOrNull(value) {
+  if (value === undefined || value === null || value === '') return null;
+  return httpsUrl(value);
+}
+
+/**
+ * The poster intro (`event.intro`): `null`, or every key present. Blank
+ * pieces are dropped (a fact without both halves, a presenter without a
+ * name, an all-blank link); what's clearly wrong (a layout, an http link,
+ * a colour) is an error, like the rest of the definition.
+ */
+function parseIntro(value, errors) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) {
+    errors.push('intro: an object or null');
+    return null;
+  }
+  const blank = (raw) => raw === undefined || raw === null || raw === '';
+
+  const layout = blank(value.layout) ? 'poster' : value.layout;
+  if (!INTRO_LAYOUTS.includes(layout)) errors.push('intro.layout: "poster", "backdrop" or "card"');
+  const align = blank(value.align) ? 'left' : value.align;
+  if (!INTRO_ALIGNS.includes(align)) errors.push('intro.align: "left" or "center"');
+
+  const imageUrl = urlOrNull(value.imageUrl);
+  if (imageUrl === undefined) errors.push('intro.imageUrl: an https:// url');
+  let imageEnd = null;
+  if (!blank(value.imageEnd)) {
+    const number = Number(value.imageEnd);
+    if (typeof value.imageEnd === 'boolean' || !Number.isFinite(number)
+      || number < INTRO_IMAGE_END.min || number > INTRO_IMAGE_END.max) {
+      errors.push(`intro.imageEnd: a number from ${INTRO_IMAGE_END.min} to ${INTRO_IMAGE_END.max}`);
+    } else if (layout === 'backdrop') {
+      // Only a backdrop fades out partway down; other layouts ignore it.
+      imageEnd = Math.round(number * 100) / 100;
+    }
+  }
+  const color = colorOrNull(value.color);
+  if (color === undefined) errors.push('intro.color: #RRGGBB');
+
+  let presenter = null;
+  if (value.presenter !== undefined && value.presenter !== null) {
+    if (typeof value.presenter !== 'object' || Array.isArray(value.presenter)) {
+      errors.push('intro.presenter: an object or null');
+    } else {
+      const logoUrl = urlOrNull(value.presenter.logoUrl);
+      if (logoUrl === undefined) errors.push('intro.presenter.logoUrl: an https:// url');
+      const name = str(value.presenter.name, LIMITS.presenterName);
+      if (name) {
+        presenter = { name, label: str(value.presenter.label, LIMITS.presenterLabel) || null, logoUrl: logoUrl || null };
+      }
+    }
+  }
+
+  let facts = [];
+  if (value.facts !== undefined && value.facts !== null) {
+    if (!Array.isArray(value.facts)) errors.push('intro.facts: a list');
+    else {
+      facts = value.facts
+        .map((fact) => ({ label: str(fact?.label, LIMITS.factLabel), value: str(fact?.value, LIMITS.factValue) }))
+        .filter((fact) => fact.label && fact.value);
+      if (facts.length > LIMITS.facts) errors.push(`intro.facts: ${LIMITS.facts} at most`);
+      facts = facts.slice(0, LIMITS.facts);
+    }
+  }
+
+  let link = null;
+  if (value.link !== undefined && value.link !== null) {
+    const label = str(value.link?.label, LIMITS.linkLabel);
+    const url = httpsUrl(value.link?.url);
+    const typed = typeof value.link === 'object' && (label || !blank(value.link.url));
+    if (typed && (!label || !url)) errors.push('intro.link: needs a label and an https:// url');
+    else if (typed) link = { label, url };
+  }
+
+  return {
+    layout,
+    imageUrl: imageUrl || null,
+    imageEnd,
+    color: color || null,
+    align,
+    presenter,
+    kicker: str(value.kicker, LIMITS.introKicker) || null,
+    title: str(value.title, LIMITS.introTitle) || null,
+    body: str(value.body, LIMITS.introBody) || null,
+    facts,
+    cta: str(value.cta, LIMITS.cta) || null,
+    link,
+  };
+}
+
+/** `null` for auto, a phase, or `undefined` when it isn't one. */
+function parsePhase(value) {
+  if (value === undefined || value === null || value === '') return null;
+  return PHASES.includes(value) ? value : undefined;
+}
+
+/** A team id in the right form, or `null`. Whether it's a team of this event is checked on save. */
+function teamIdOrNull(value) {
+  return typeof value === 'string' && TEAM_ID.test(value) ? value : null;
+}
+
 /**
  * The `event` object of the snapshot, minus its `id`. Returns `{event}` or
  * `{errors}`. Missing switches default to on; dates are stored as ISO.
@@ -167,11 +297,21 @@ function parseHackEvent(value) {
     if (brand[key] && !httpsUrl(brand[key])) errors.push(`brand.${key}: an https:// url`);
   }
   const colors = parseColors(brand.colors, errors);
+  const fontsIn = brand.fonts && typeof brand.fonts === 'object' ? brand.fonts : {};
+  const fonts = {};
+  for (const key of FONT_KEYS) {
+    if (!fontsIn[key]) fonts[key] = null;
+    else if (!httpsUrl(fontsIn[key])) errors.push(`brand.fonts.${key}: an https:// url`);
+    else fonts[key] = httpsUrl(fontsIn[key]);
+  }
 
   const submit = value.submit && typeof value.submit === 'object' ? value.submit : {};
   if (submit.mode !== undefined && !SUBMIT_MODES.includes(submit.mode)) errors.push('submit.mode: "demo" or "closed"');
   const mode = SUBMIT_MODES.includes(submit.mode) ? submit.mode : 'demo';
   const features = value.features && typeof value.features === 'object' ? value.features : {};
+  const phase = parsePhase(value.phase);
+  if (phase === undefined) errors.push(`phase: one of ${PHASES.join(', ')}, or null for auto`);
+  const intro = parseIntro(value.intro, errors);
 
   if (errors.length) return { errors };
   return {
@@ -186,6 +326,7 @@ function parseHackEvent(value) {
         wordmarkUrl: httpsUrl(brand.wordmarkUrl) || null,
         coverUrl: httpsUrl(brand.coverUrl) || null,
         colors,
+        fonts,
       },
       copy: parseCopy(value.copy),
       features: {
@@ -196,6 +337,12 @@ function parseHackEvent(value) {
       },
       voting: { open: flag(value.voting?.open) },
       submit: { mode, message: str(submit.message, LIMITS.submitMessage) || DEFAULT_SUBMIT_MESSAGE[mode] },
+      phase,
+      onStageTeamId: teamIdOrNull(value.onStageTeamId),
+      intro,
+      // Demo night: each phone plays the whole night on its own short clock
+      // and writes nothing back (for a QR people try away from the event).
+      demo: value.demo === true,
     },
   };
 }
@@ -249,6 +396,37 @@ function parseSchedule(value) {
   if (errors.length) return { errors };
   schedule.sort((a, b) => a.at.localeCompare(b.at));
   return { schedule };
+}
+
+/**
+ * The awards, `[{teamId, place, title}]` sorted by place. Places are
+ * whole numbers from 1 to 10, each used once; a team may win more than
+ * one. Ids that aren't team ids are dropped here, and teams that aren't
+ * this event's are dropped on save (and unpublished ones from the snapshot).
+ */
+function parseAwards(value) {
+  if (value === undefined || value === null) return { awards: [] };
+  if (!Array.isArray(value)) return { errors: ['awards: a list'] };
+  const errors = [];
+  if (value.length > LIMITS.awards) errors.push(`awards: ${LIMITS.awards} at most`);
+  const places = new Set();
+  const awards = [];
+  value.slice(0, LIMITS.awards).forEach((award, index) => {
+    const where = `awards[${index}]`;
+    const place = Number(award?.place);
+    if (typeof award?.place === 'boolean' || award?.place === null || award?.place === ''
+      || !Number.isInteger(place) || place < 1 || place > LIMITS.awardPlace) {
+      errors.push(`${where}: place is a whole number from 1 to ${LIMITS.awardPlace}`);
+      return;
+    }
+    if (places.has(place)) errors.push(`${where}: place ${place} is taken`);
+    places.add(place);
+    const teamId = teamIdOrNull(award?.teamId);
+    if (teamId) awards.push({ teamId, place, title: str(award?.title, LIMITS.awardTitle) || null });
+  });
+  if (errors.length) return { errors };
+  awards.sort((a, b) => a.place - b.place);
+  return { awards };
 }
 
 /**
@@ -366,12 +544,17 @@ module.exports = {
   DEVICE_ID,
   TEAM_ID,
   STATUSES,
+  PHASES,
+  INTRO_LAYOUTS,
   CODE_ALPHABET,
   LIMITS,
   parseHackEvent,
   parseStatus,
   parseAnnouncement,
   parseSchedule,
+  parseAwards,
+  parsePhase,
+  parseIntro,
   parseTeamCard,
   checkName,
   normalizeCode,

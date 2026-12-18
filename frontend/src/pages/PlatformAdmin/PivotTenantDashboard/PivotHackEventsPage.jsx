@@ -8,8 +8,12 @@ import { moveItem } from './liveEventsAdmin';
 import {
   HACK_COLOR_FIELDS,
   HACK_EVENTS_PATH,
+  HACK_INTRO_IMAGE_END,
+  HACK_INTRO_LAYOUTS,
   HACK_LIMITS,
+  HACK_PHASES,
   HACK_STATUSES,
+  blankAward,
   blankHackForm,
   blankHackTeam,
   blankScheduleItem,
@@ -22,9 +26,11 @@ import {
   hackFormFromJson,
   hackReportResolvePath,
   hackTeamBody,
+  hackTeamChoices,
   hackTeamForm,
   hackTeamPaths,
   hackTeamStatus,
+  nextAwardPlace,
   reorderedTeamIds,
   sortSchedule,
   validateHackEventId,
@@ -184,6 +190,163 @@ function ScheduleEditor({ items, onChange }) {
         ) : null}
         {items.length > 1 ? <button type="button" className="live-button live-button--quiet" onClick={() => onChange(sortSchedule(items))}>Sort by time</button> : null}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The two things an organizer flips during the night: the phase and who's
+ * on stage. Each change saves straight away (just those two fields), so it
+ * doesn't wait on, or send, other edits in the form.
+ */
+function LiveSection({ eventId, phase, onStageTeamId, teams, onLive }) {
+  const { addNotification } = useNotification();
+  const [saving, setSaving] = useState('');
+  const current = HACK_PHASES.find((each) => each.value === phase) || HACK_PHASES[0];
+  const choices = hackTeamChoices(teams, [onStageTeamId]);
+
+  const send = async (field, patch) => {
+    setSaving(field);
+    const result = await authenticatedRequest(hackEventPaths(eventId).live, { method: 'PUT', data: patch });
+    setSaving('');
+    if (!result.data?.success) {
+      addNotification({ title: field === 'phase' ? 'Phase not changed' : 'Stage not changed', message: requestMessage(result, 'Try again.'), type: 'error' });
+      return;
+    }
+    onLive(result.data.data);
+  };
+
+  return (
+    <PivotOpsSection
+      title="Live now"
+      description="Changes here go out as soon as you pick them; the clip follows within a few seconds. No need to save the event."
+    >
+      <div className="live-grid">
+        <Field label="Phase" hint={current.hint}>
+          <select value={phase} disabled={Boolean(saving)} onChange={(e) => send('phase', { phase: e.target.value || null })}>
+            {HACK_PHASES.map((each) => <option key={each.value || 'auto'} value={each.value}>{each.label}</option>)}
+          </select>
+        </Field>
+        <Field label="On stage now" hint={choices.length ? 'The team demoing right now' : 'Publish a team to put it on stage'}>
+          <select value={onStageTeamId} disabled={Boolean(saving)} onChange={(e) => send('stage', { onStageTeamId: e.target.value || null })}>
+            <option value="">Nobody</option>
+            {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+          </select>
+        </Field>
+      </div>
+      {saving ? <p className="live-muted" role="status">Saving…</p> : null}
+    </PivotOpsSection>
+  );
+}
+
+/** The poster intro: what the clip shows first, before onboarding. */
+function IntroEditor({ eventId, saved, intro, onChange }) {
+  const set = (patch) => onChange({ ...intro, ...patch });
+  const setFact = (index, patch) => set({ facts: intro.facts.map((fact, i) => (i === index ? { ...fact, ...patch } : fact)) });
+  return (
+    <>
+      <label className="live-check hack-intro__toggle">
+        <input type="checkbox" checked={intro.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+        <span>Show a poster intro</span>
+      </label>
+      {intro.enabled ? (
+        <div className="live-grid">
+          <Field label="Layout">
+            <select value={intro.layout} onChange={(e) => set({ layout: e.target.value })}>
+              {HACK_INTRO_LAYOUTS.map((layout) => <option key={layout.value} value={layout.value}>{layout.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Align">
+            <select value={intro.align} onChange={(e) => set({ align: e.target.value })}>
+              <option value="left">Left</option>
+              <option value="center">Centre</option>
+            </select>
+          </Field>
+          <Field label="Image" wide>
+            <ImageUpload eventId={eventId} saved={saved} value={intro.imageUrl} label="Intro image" onChange={(imageUrl) => set({ imageUrl })} />
+          </Field>
+          {intro.layout === 'backdrop' ? (
+            <Field label="Image fades out at" hint={`How far down the screen the image ends, ${HACK_INTRO_IMAGE_END.min} to ${HACK_INTRO_IMAGE_END.max}. Empty: the clip decides.`}>
+              <input
+                type="number"
+                min={HACK_INTRO_IMAGE_END.min}
+                max={HACK_INTRO_IMAGE_END.max}
+                step="0.01"
+                value={intro.imageEnd}
+                placeholder="0.62"
+                onChange={(e) => set({ imageEnd: e.target.value })}
+              />
+            </Field>
+          ) : null}
+          <Field label="Background"><ColorInput value={intro.color} onChange={(color) => set({ color })} /></Field>
+          <Field label="Presenter" hint="Optional. Leave empty for no presenter line">
+            <input value={intro.presenterName} maxLength={60} placeholder="founders, inc." onChange={(e) => set({ presenterName: e.target.value })} />
+          </Field>
+          <Field label="Presenter line" hint="{name} is replaced with the presenter">
+            <input value={intro.presenterLabel} maxLength={40} placeholder="{name} presents" onChange={(e) => set({ presenterLabel: e.target.value })} />
+          </Field>
+          <Field label="Presenter logo" wide>
+            <ImageUpload eventId={eventId} saved={saved} value={intro.presenterLogoUrl} label="Presenter logo" onChange={(presenterLogoUrl) => set({ presenterLogoUrl })} />
+          </Field>
+          <Field label="Kicker" hint="Small line above the title">
+            <input value={intro.kicker} maxLength={60} onChange={(e) => set({ kicker: e.target.value })} />
+          </Field>
+          <Field label="Intro title"><input value={intro.title} maxLength={60} placeholder="night hack" onChange={(e) => set({ title: e.target.value })} /></Field>
+          <Field label="Body" wide>
+            <textarea rows={2} value={intro.body} maxLength={200} placeholder="come make something you want to show off." onChange={(e) => set({ body: e.target.value })} />
+          </Field>
+          <div className="live-field live-field--wide">
+            <span className="live-field__label">Facts ({intro.facts.length}/{HACK_LIMITS.facts})</span>
+            <div className="hack-rows">
+              {intro.facts.map((fact, index) => (
+                <div className="hack-row hack-row--link" key={index}>
+                  <input value={fact.label} maxLength={16} placeholder="when" aria-label="Fact label" onChange={(e) => setFact(index, { label: e.target.value })} />
+                  <input value={fact.value} maxLength={80} placeholder="thu oct 30 · check-in 4pm" aria-label="Fact" onChange={(e) => setFact(index, { value: e.target.value })} />
+                  <button type="button" className="live-button live-button--quiet" onClick={() => set({ facts: intro.facts.filter((_, i) => i !== index) })}>Remove</button>
+                </div>
+              ))}
+              {intro.facts.length < HACK_LIMITS.facts ? (
+                <button type="button" className="live-button" onClick={() => set({ facts: [...intro.facts, { label: '', value: '' }] })}>Add a fact</button>
+              ) : null}
+            </div>
+          </div>
+          <Field label="Button" hint="The intro’s call to action"><input value={intro.cta} maxLength={24} placeholder="step in" onChange={(e) => set({ cta: e.target.value })} /></Field>
+          <div className="live-field">
+            <span className="live-field__label">Link</span>
+            <div className="hack-row hack-row--intro-link">
+              <input value={intro.linkLabel} maxLength={24} placeholder="luma" aria-label="Intro link label" onChange={(e) => set({ linkLabel: e.target.value })} />
+              <input value={intro.linkUrl} maxLength={2048} placeholder="https://…" aria-label="Intro link URL" onChange={(e) => set({ linkUrl: e.target.value })} />
+            </div>
+            <span className="live-field__hint">Optional</span>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** Award rows: a place, a team and an optional title. */
+function AwardsEditor({ awards, teams, onChange }) {
+  const set = (index, patch) => onChange(awards.map((award, i) => (i === index ? { ...award, ...patch } : award)));
+  const choices = hackTeamChoices(teams, awards.map((award) => award.teamId));
+  return (
+    <div className="hack-rows">
+      {awards.map((award, index) => (
+        <div className="hack-row hack-row--award" key={index}>
+          <select value={award.place} aria-label="Place" onChange={(e) => set(index, { place: e.target.value })}>
+            {Array.from({ length: HACK_LIMITS.awards }, (_, i) => String(i + 1)).map((place) => <option key={place} value={place}>{place}</option>)}
+          </select>
+          <select value={award.teamId} aria-label="Team" onChange={(e) => set(index, { teamId: e.target.value })}>
+            <option value="">Pick a team</option>
+            {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+          </select>
+          <input value={award.title} maxLength={40} placeholder="first place (optional)" aria-label="Award title" onChange={(e) => set(index, { title: e.target.value })} />
+          <button type="button" className="live-button live-button--quiet" onClick={() => onChange(awards.filter((_, i) => i !== index))}>Remove</button>
+        </div>
+      ))}
+      {awards.length < HACK_LIMITS.awards ? (
+        <button type="button" className="live-button" onClick={() => onChange([...awards, blankAward(nextAwardPlace(awards))])}>Add an award</button>
+      ) : null}
     </div>
   );
 }
@@ -606,6 +769,13 @@ function PivotHackEventsPage({ tenants = [] }) {
     addNotification({ title: draft.isNew ? 'Event created' : 'Saved', message: 'The clip picks up the change within a few seconds.', type: 'success' });
   };
 
+  /** A live change saved: take the two fields it changed, and keep any other edits in the form. */
+  const applyLive = (next) => {
+    setDetail(next);
+    const live = hackFormFromEvent(next.event);
+    setDraft((current) => ({ ...current, form: { ...current.form, phase: live.phase, onStageTeamId: live.onStageTeamId } }));
+  };
+
   const form = draft?.form;
   const saved = Boolean(draft && !draft.isNew);
   const setColor = (key, value) => updateForm({ colors: { ...form.colors, [key]: value } });
@@ -644,6 +814,13 @@ function PivotHackEventsPage({ tenants = [] }) {
           {saved ? <ShareSection key={draft.eventId} eventId={draft.eventId} status={form.status} cities={cities} /> : null}
           {saved && detail ? (
             <>
+              <LiveSection
+                eventId={draft.eventId}
+                phase={form.phase}
+                onStageTeamId={form.onStageTeamId}
+                teams={detail.teams}
+                onLive={applyLive}
+              />
               <TeamsSection eventId={draft.eventId} detail={detail} onDetail={setDetail} reload={() => loadDetail(draft.eventId)} />
               <ReportsSection eventId={draft.eventId} reports={detail.reports} reload={() => loadDetail(draft.eventId)} />
             </>
@@ -675,6 +852,7 @@ function PivotHackEventsPage({ tenants = [] }) {
 
           <PivotOpsSection title="In the clip" description="What people can do. Closing voting keeps the counts on screen but refuses new votes.">
             <div className="hack-checks">
+              <label className="live-check"><input type="checkbox" checked={form.demo} onChange={(e) => updateForm({ demo: e.target.checked })} /><span>Demo night: each phone plays the whole night in ~2 minutes, saves nothing</span></label>
               <label className="live-check"><input type="checkbox" checked={form.votingOpen} onChange={(e) => updateForm({ votingOpen: e.target.checked })} /><span>Voting is open</span></label>
               <label className="live-check"><input type="checkbox" checked={form.features.vote} onChange={(e) => updateForm({ features: { ...form.features, vote: e.target.checked } })} /><span>Show voting</span></label>
               <label className="live-check"><input type="checkbox" checked={form.features.schedule} onChange={(e) => updateForm({ features: { ...form.features, schedule: e.target.checked } })} /><span>Show the schedule</span></label>
@@ -705,6 +883,12 @@ function PivotHackEventsPage({ tenants = [] }) {
               {HACK_COLOR_FIELDS.map(({ key, label }) => (
                 <Field key={key} label={label}><ColorInput value={form.colors[key]} onChange={(value) => setColor(key, value)} /></Field>
               ))}
+              <Field label="Headline font (.otf/.ttf url)" wide>
+                <input value={form.fonts.title} placeholder="https://…/ApfelGrotezk-Regular.otf" onChange={(e) => updateForm({ fonts: { ...form.fonts, title: e.target.value } })} />
+              </Field>
+              <Field label="Label font, mono (.otf/.ttf url)" wide>
+                <input value={form.fonts.mono} placeholder="https://…/FragmentMono-Regular.ttf" onChange={(e) => updateForm({ fonts: { ...form.fonts, mono: e.target.value } })} />
+              </Field>
               <div className="live-field live-field--wide">
                 <span className="live-field__label">Gradient ({form.gradient.length}/{HACK_LIMITS.gradient}, 2 at least)</span>
                 <div className="hack-gradient" style={form.gradient.length > 1 ? { background: `linear-gradient(90deg, ${form.gradient.join(', ')})` } : undefined} />
@@ -742,6 +926,21 @@ function PivotHackEventsPage({ tenants = [] }) {
 
           <PivotOpsSection title="Schedule" description="In your time zone. The clip lists these in time order.">
             <ScheduleEditor items={form.schedule} onChange={(schedule) => updateForm({ schedule })} />
+          </PivotOpsSection>
+
+          <PivotOpsSection title="Intro" description="The poster the clip opens on, before onboarding. Save to send it.">
+            <IntroEditor eventId={draft.eventId} saved={saved} intro={form.intro} onChange={(intro) => updateForm({ intro })} />
+          </PivotOpsSection>
+
+          <PivotOpsSection
+            title="Awards"
+            description="Each place once, 1 to 10; a team can win more than one. The clip shows only published teams, and decides when to reveal these. Save to send them."
+          >
+            {saved && detail ? (
+              <AwardsEditor awards={form.awards} teams={detail.teams} onChange={(awards) => updateForm({ awards })} />
+            ) : (
+              <p className="live-muted">Save the event and add teams first.</p>
+            )}
           </PivotOpsSection>
 
           <PivotOpsSection title="Advanced" description="UI copy overrides, and filling the whole form from a pasted definition (see backend/docs/just-go-hack-night-hack.example.json).">

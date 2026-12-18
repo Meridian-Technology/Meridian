@@ -10,37 +10,109 @@
     "endsAt": "2026-12-19T23:00:00-08:00",
     "submissionsDueAt": "2026-12-19T21:00:00-08:00",
     "links": [
-      { "label": "luma", "url": "https://luma.com/nighthack" }
+      {
+        "label": "luma",
+        "url": "https://luma.com/nighthack"
+      }
     ],
     "brand": {
       "wordmarkUrl": null,
       "coverUrl": null,
       "colors": {
-        "background": "#12020F",
-        "surface": "#1E0A22",
-        "text": "#FFFFFF",
-        "muted": "#B9A6C9",
-        "accent": "#FF2BD6",
-        "accentText": "#12020F",
-        "gradient": ["#00E5FF", "#7B2BFF", "#FF2BD6", "#FF3B1F", "#FFE600"]
+        "background": "#180709",
+        "surface": "#261316",
+        "text": "#FCFCF0",
+        "muted": "#B8AFA6",
+        "accent": "#F2EF11",
+        "accentText": "#180709",
+        "secondary": "#670598",
+        "alert": "#F12E0A",
+        "prompt": "#FCFCF0"
+      },
+      "fonts": {
+        "title": "https://cdn.jsdelivr.net/gh/collletttivo/apfel-grotezk@8b4c9f2682d274d7fae81d8eceef24f7f2fba4ea/fonts/ApfelGrotezk-Regular.otf",
+        "mono": "https://cdn.jsdelivr.net/gh/google/fonts@8db5a9256b34ffad61e53aafeecb4a612faa0080/ofl/fragmentmono/FragmentMono-Regular.ttf"
       }
     },
     "copy": {},
-    "features": { "vote": true, "schedule": true, "checkIn": true, "submit": true },
-    "voting": { "open": true },
+    "features": {
+      "vote": true,
+      "schedule": true,
+      "checkIn": true,
+      "submit": true
+    },
+    "voting": {
+      "open": true
+    },
     "submit": {
       "mode": "demo",
       "message": "demo preview: uploads are off here. organizers add team videos."
+    },
+    "phase": null,
+    "onStageTeamId": null,
+    "intro": {
+      "layout": "card",
+      "imageUrl": "https://images.lumacdn.com/event-covers/r1/24ead38c-7d9b-48bf-a3ff-24e7a74c0398.png",
+      "imageEnd": null,
+      "color": "#180709",
+      "align": "left",
+      "presenter": {
+        "name": "founders, inc.",
+        "label": "{name} presents",
+        "logoUrl": null
+      },
+      "kicker": null,
+      "title": "night hack",
+      "body": "come make something you want to show off.",
+      "facts": [],
+      "cta": "step in",
+      "link": null
     }
   },
   "announcement": null,
   "schedule": [
-    { "id": "checkin", "at": "2026-12-19T16:00:00-08:00", "title": "check-in", "detail": "grab a badge and form your team" },
-    { "id": "kickoff", "at": "2026-12-19T16:15:00-08:00", "title": "kickoff", "detail": "partner intros, then hacking starts" },
-    { "id": "pizza", "at": "2026-12-19T18:00:00-08:00", "title": "pizza", "detail": "around 6" },
-    { "id": "due", "at": "2026-12-19T21:00:00-08:00", "title": "submissions due", "detail": null },
-    { "id": "demos", "at": "2026-12-19T22:00:00-08:00", "title": "live demos", "detail": "the top 7 teams, around 10" },
-    { "id": "awards", "at": "2026-12-19T22:30:00-08:00", "title": "awards", "detail": null },
-    { "id": "wrap", "at": "2026-12-19T23:00:00-08:00", "title": "wrap", "detail": null }
-  ]
+    {
+      "id": "checkin",
+      "at": "2026-12-19T16:00:00-08:00",
+      "title": "check-in",
+      "detail": "grab a badge and form your team"
+    },
+    {
+      "id": "kickoff",
+      "at": "2026-12-19T16:15:00-08:00",
+      "title": "kickoff",
+      "detail": "partner intros, then hacking starts"
+    },
+    {
+      "id": "pizza",
+      "at": "2026-12-19T18:00:00-08:00",
+      "title": "pizza",
+      "detail": "around 6"
+    },
+    {
+      "id": "due",
+      "at": "2026-12-19T21:00:00-08:00",
+      "title": "submissions due",
+      "detail": null
+    },
+    {
+      "id": "demos",
+      "at": "2026-12-19T22:00:00-08:00",
+      "title": "live demos",
+      "detail": "the top 7 teams, around 10"
+    },
+    {
+      "id": "awards",
+      "at": "2026-12-19T22:30:00-08:00",
+      "title": "awards",
+      "detail": null
+    },
+    {
+      "id": "wrap",
+      "at": "2026-12-19T23:00:00-08:00",
+      "title": "wrap",
+      "detail": null
+    }
+  ],
+  "awards": []
 }

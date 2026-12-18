@@ -5,6 +5,7 @@ const {
   parseHackEvent,
   parseAnnouncement,
   parseSchedule,
+  parseAwards,
   parseTeamCard,
   checkName,
   normalizeCode,
@@ -37,11 +38,16 @@ describe('parseHackEvent', () => {
         wordmarkUrl: 'https://cdn.example/w.png',
         coverUrl: null,
         colors: { background: '#12020F', gradient: ['#00E5FF', '#FFE600'] },
+        fonts: { title: null, mono: null },
       },
       copy: { 'feed.empty': 'nothing yet' },
       features: { vote: true, schedule: true, checkIn: true, submit: true },
       voting: { open: false },
       submit: { mode: 'demo', message: expect.stringMatching(/demo preview/) },
+      phase: null,
+      onStageTeamId: null,
+      intro: null,
+      demo: false,
     });
   });
 
@@ -50,7 +56,7 @@ describe('parseHackEvent', () => {
       startsAt: 'tonight',
       endsAt: '2020-01-01T00:00:00Z',
       links: [{ label: 'site', url: 'http://insecure.example' }],
-      brand: { coverUrl: 'ftp://x', colors: { accent: 'pink', gradient: ['#FFFFFF'] } },
+      brand: { coverUrl: 'ftp://x', colors: { accent: 'pink', gradient: ['#FFFFFF'] }, fonts: { title: 'http://x/a.otf' } },
       submit: { mode: 'upload' },
     });
     expect(errors).toEqual(expect.arrayContaining([
@@ -59,6 +65,7 @@ describe('parseHackEvent', () => {
       expect.stringMatching(/^links\[0\]/),
       'brand.coverUrl: an https:// url',
       'brand.colors.accent: #RRGGBB',
+      'brand.fonts.title: an https:// url',
       expect.stringMatching(/^brand.colors.gradient/),
       expect.stringMatching(/^submit.mode/),
     ]));
@@ -77,6 +84,162 @@ describe('parseHackEvent', () => {
     const schedule = parseSchedule(example.schedule);
     expect(schedule.errors).toBeUndefined();
     expect(schedule.schedule.map((item) => item.at)).toEqual([...schedule.schedule.map((item) => item.at)].sort());
+    expect(event.phase).toBeNull();
+    expect(event.brand.fonts.title).toMatch(/^https:\/\/.+ApfelGrotezk-Regular\.otf$/);
+    expect(event.brand.colors).toMatchObject({ secondary: '#670598', alert: '#F12E0A', prompt: '#FCFCF0' });
+    expect(event.intro).toEqual({
+      layout: 'card',
+      imageUrl: 'https://images.lumacdn.com/event-covers/r1/24ead38c-7d9b-48bf-a3ff-24e7a74c0398.png',
+      imageEnd: null,
+      color: '#180709',
+      align: 'left',
+      presenter: { name: 'founders, inc.', label: '{name} presents', logoUrl: null },
+      kicker: null,
+      title: 'night hack',
+      body: 'come make something you want to show off.',
+      facts: [],
+      cta: 'step in',
+      link: null,
+    });
+    expect(parseAwards(example.awards)).toEqual({ awards: [] });
+  });
+});
+
+describe('the night arc: phase, on stage, intro', () => {
+  const base = { title: 'Night Hack' };
+
+  it('takes a phase or null for auto, and refuses anything else', () => {
+    for (const phase of ['doors', 'hacking', 'judging', 'demos', 'awards', 'wrap']) {
+      expect(parseHackEvent({ ...base, phase }).event.phase).toBe(phase);
+    }
+    expect(parseHackEvent({ ...base, phase: '' }).event.phase).toBeNull();
+    expect(parseHackEvent({ ...base, phase: null }).event.phase).toBeNull();
+    expect(parseHackEvent({ ...base, phase: 'Hacking' }).errors).toEqual([expect.stringMatching(/^phase: one of doors, hacking/)]);
+    expect(parseHackEvent({ ...base, phase: 2 }).errors).toHaveLength(1);
+  });
+
+  it('keeps a well-formed on-stage team id and drops anything else to null', () => {
+    expect(parseHackEvent({ ...base, onStageTeamId: 't_abc123' }).event.onStageTeamId).toBe('t_abc123');
+    expect(parseHackEvent({ ...base, onStageTeamId: 'abc' }).event.onStageTeamId).toBeNull();
+    expect(parseHackEvent({ ...base, onStageTeamId: { $ne: null } }).event.onStageTeamId).toBeNull();
+  });
+
+  it('fills in the intro’s defaults, trims to its caps and drops blank pieces', () => {
+    const { event, errors } = parseHackEvent({
+      ...base,
+      intro: {
+        imageUrl: 'https://cdn.example/poster.png',
+        imageEnd: 0.5,
+        color: '#1a1714',
+        presenter: { name: '  ', label: 'presents' },
+        kicker: 'k'.repeat(70),
+        title: 't'.repeat(70),
+        body: '  come   make\nsomething ',
+        facts: [{ label: 'when', value: 'tonight' }, { label: 'where' }, { label: 'l'.repeat(20), value: 'v'.repeat(90) }],
+        cta: 'c'.repeat(30),
+        link: { label: '', url: '' },
+        junk: true,
+      },
+    });
+    expect(errors).toBeUndefined();
+    expect(event.intro).toEqual({
+      layout: 'poster',
+      imageUrl: 'https://cdn.example/poster.png',
+      // Only a backdrop fades.
+      imageEnd: null,
+      color: '#1A1714',
+      align: 'left',
+      presenter: null,
+      kicker: 'k'.repeat(60),
+      title: 't'.repeat(60),
+      body: 'come make something',
+      facts: [{ label: 'when', value: 'tonight' }, { label: 'l'.repeat(16), value: 'v'.repeat(80) }],
+      cta: 'c'.repeat(24),
+      link: null,
+    });
+    const backdrop = parseHackEvent({
+      ...base,
+      intro: {
+        layout: 'backdrop', align: 'center', imageEnd: '0.623',
+        presenter: { name: 'founders, inc.', label: 'x'.repeat(50), logoUrl: 'https://cdn.example/logo.png' },
+        link: { label: 'luma', url: 'https://luma.com/nighthack' },
+      },
+    }).event.intro;
+    expect(backdrop).toMatchObject({
+      layout: 'backdrop',
+      align: 'center',
+      imageEnd: 0.62,
+      presenter: { name: 'founders, inc.', label: 'x'.repeat(40), logoUrl: 'https://cdn.example/logo.png' },
+      link: { label: 'luma', url: 'https://luma.com/nighthack' },
+    });
+    expect(parseHackEvent({ ...base, intro: null }).event.intro).toBeNull();
+  });
+
+  it('refuses an intro it can’t draw, with every reason', () => {
+    const { errors } = parseHackEvent({
+      ...base,
+      intro: {
+        layout: 'carousel',
+        align: 'right',
+        imageUrl: 'http://cdn.example/poster.png',
+        imageEnd: 0.99,
+        color: 'black',
+        presenter: { name: 'f', logoUrl: 'javascript:alert(1)' },
+        facts: Array.from({ length: 5 }, (_, i) => ({ label: `l${i}`, value: `v${i}` })),
+        link: { label: 'luma', url: 'http://luma.com' },
+      },
+    });
+    expect(errors).toEqual([
+      'intro.layout: "poster", "backdrop" or "card"',
+      'intro.align: "left" or "center"',
+      'intro.imageUrl: an https:// url',
+      'intro.imageEnd: a number from 0.3 to 0.95',
+      'intro.color: #RRGGBB',
+      'intro.presenter.logoUrl: an https:// url',
+      'intro.facts: 4 at most',
+      'intro.link: needs a label and an https:// url',
+    ]);
+    expect(parseHackEvent({ ...base, intro: 'poster' }).errors).toEqual(['intro: an object or null']);
+    expect(parseHackEvent({ ...base, intro: { imageEnd: 0.1 } }).errors).toEqual(['intro.imageEnd: a number from 0.3 to 0.95']);
+  });
+});
+
+describe('parseAwards', () => {
+  it('sorts by place, drops ids that aren’t team ids, and lets a team win twice', () => {
+    expect(parseAwards([
+      { teamId: 't_bbbbbb', place: 2, title: '  best   design ' },
+      { teamId: 't_aaaaaa', place: 1 },
+      { teamId: 'nope', place: 3 },
+      { teamId: 't_aaaaaa', place: '4', title: 'x'.repeat(50) },
+    ])).toEqual({
+      awards: [
+        { teamId: 't_aaaaaa', place: 1, title: null },
+        { teamId: 't_bbbbbb', place: 2, title: 'best design' },
+        { teamId: 't_aaaaaa', place: 4, title: 'x'.repeat(40) },
+      ],
+    });
+    expect(parseAwards(undefined)).toEqual({ awards: [] });
+    expect(parseAwards(null)).toEqual({ awards: [] });
+  });
+
+  it('refuses places that aren’t 1 to 10 or are used twice, and more than ten awards', () => {
+    expect(parseAwards([
+      { teamId: 't_aaaaaa', place: 0 },
+      { teamId: 't_aaaaaa', place: 1.5 },
+      { teamId: 't_aaaaaa', place: 11 },
+      { teamId: 't_aaaaaa', place: true },
+      { teamId: 't_aaaaaa', place: 1 },
+      { teamId: 't_bbbbbb', place: 1 },
+    ]).errors).toEqual([
+      'awards[0]: place is a whole number from 1 to 10',
+      'awards[1]: place is a whole number from 1 to 10',
+      'awards[2]: place is a whole number from 1 to 10',
+      'awards[3]: place is a whole number from 1 to 10',
+      'awards[5]: place 1 is taken',
+    ]);
+    expect(parseAwards(Array.from({ length: 11 }, (_, i) => ({ teamId: 't_aaaaaa', place: (i % 10) + 1 }))).errors)
+      .toContain('awards: 10 at most');
+    expect(parseAwards({}).errors).toEqual(['awards: a list']);
   });
 });
 
@@ -165,5 +328,13 @@ describe('names and codes', () => {
     expect(normalizeCode('K0QX')).toBe('');
     expect(normalizeCode('K7Q')).toBe('');
     expect(normalizeCode(undefined)).toBe('');
+  });
+});
+
+describe('demo night flag', () => {
+  it('is on only when exactly true', () => {
+    expect(parseHackEvent({ title: 'Night Hack', demo: true }).event.demo).toBe(true);
+    expect(parseHackEvent({ title: 'Night Hack', demo: 'yes' }).event.demo).toBe(false);
+    expect(parseHackEvent({ title: 'Night Hack' }).event.demo).toBe(false);
   });
 });

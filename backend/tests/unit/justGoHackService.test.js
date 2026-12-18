@@ -114,7 +114,7 @@ describe('Just Go Hack, on a real Mongo', () => {
 
       const { status, data } = await hack.snapshot(req(), 'night-hack', { deviceId: ADA });
       expect(status).toBe(200);
-      expect(Object.keys(data).sort()).toEqual(['announcement', 'event', 'schedule', 'serverTime', 'teams', 'you']);
+      expect(Object.keys(data).sort()).toEqual(['announcement', 'awards', 'event', 'schedule', 'serverTime', 'teams', 'you']);
       expect(data.event).toMatchObject({
         id: 'night-hack',
         title: 'Night Hack',
@@ -125,7 +125,11 @@ describe('Just Go Hack, on a real Mongo', () => {
         features: { vote: true, schedule: true, checkIn: true, submit: true },
         voting: { open: true },
         submit: { mode: 'demo' },
+        phase: null,
+        onStageTeamId: null,
+        intro: null,
       });
+      expect(data.awards).toEqual([]);
       expect(data.announcement).toMatchObject({ text: 'pizza’s here', tone: 'info', url: null });
       expect(data.schedule).toEqual([{ id: 'due', at: '2026-12-20T05:00:00.000Z', title: 'submissions due', detail: null }]);
       expect(data.teams).toEqual([{
@@ -154,6 +158,103 @@ describe('Just Go Hack, on a real Mongo', () => {
       });
       // No device: still readable, nothing personal.
       expect((await hack.snapshot(req(), 'night-hack')).data.you).toEqual({ votedTeamIds: [], team: null });
+    });
+  });
+
+  describe('the night arc', () => {
+    const INTRO = {
+      layout: 'backdrop',
+      imageUrl: 'https://cdn.example/poster.png',
+      imageEnd: 0.9,
+      color: '#1A1714',
+      presenter: { name: 'founders, inc.', label: '{name} presents' },
+      title: 'night hack',
+      facts: [{ label: 'when', value: 'tonight' }],
+      cta: 'step in',
+    };
+
+    it('shows the phase, the intro, the team on stage and the awards, for published teams only', async () => {
+      await openEvent();
+      const owls = await publishedTeam('Night Owls');
+      const larks = await publishedTeam('Larks');
+      const hidden = (await admin.createHackTeam(req(), 'night-hack', { name: 'Hidden' })).data.team;
+
+      const saved = await admin.saveHackEvent(req(), 'night-hack', {
+        event: { ...EVENT, phase: 'demos', onStageTeamId: larks.id, intro: INTRO },
+        awards: [
+          { teamId: larks.id, place: 2, title: null },
+          { teamId: owls.id, place: 1, title: 'first place' },
+          { teamId: hidden.id, place: 3 },
+          { teamId: 't_notours1', place: 4 },
+        ],
+      });
+      // A team that isn't this event's is dropped on save; an unpublished one is kept.
+      expect(saved.data.event.awards.map((award) => award.place)).toEqual([1, 2, 3]);
+      expect(saved.data.event.definition).toMatchObject({ phase: 'demos', onStageTeamId: larks.id });
+
+      const { data } = await hack.snapshot(req(), 'night-hack');
+      expect(data.event).toMatchObject({
+        phase: 'demos',
+        onStageTeamId: larks.id,
+        intro: {
+          layout: 'backdrop',
+          imageUrl: 'https://cdn.example/poster.png',
+          imageEnd: 0.9,
+          color: '#1A1714',
+          align: 'left',
+          presenter: { name: 'founders, inc.', label: '{name} presents', logoUrl: null },
+          kicker: null,
+          title: 'night hack',
+          body: null,
+          facts: [{ label: 'when', value: 'tonight' }],
+          cta: 'step in',
+          link: null,
+        },
+      });
+      expect(data.awards).toEqual([
+        { teamId: owls.id, place: 1, title: 'first place' },
+        { teamId: larks.id, place: 2, title: null },
+      ]);
+
+      // Unpublishing the team on stage takes it off the stage and out of the awards.
+      await admin.updateHackTeam(req(), 'night-hack', larks.id, { published: false });
+      const after = (await hack.snapshot(req(), 'night-hack')).data;
+      expect(after.event.onStageTeamId).toBeNull();
+      expect(after.awards).toEqual([{ teamId: owls.id, place: 1, title: 'first place' }]);
+
+      // Bad pieces are refused with reasons.
+      expect(await admin.saveHackEvent(req(), 'night-hack', {
+        event: { ...EVENT, phase: 'party', intro: { layout: 'carousel' } },
+        awards: [{ teamId: owls.id, place: 1 }, { teamId: larks.id, place: 1 }],
+      })).toMatchObject({
+        status: 400,
+        errors: expect.arrayContaining([expect.stringMatching(/^phase:/), expect.stringMatching(/^intro.layout/), 'awards[1]: place 1 is taken']),
+      });
+      // A save without awards keeps them.
+      const kept = await admin.saveHackEvent(req(), 'night-hack', { event: { ...EVENT, onStageTeamId: 't_notours1' } });
+      expect(kept.data.event.awards).toHaveLength(3);
+      expect(kept.data.event.definition).toMatchObject({ phase: null, onStageTeamId: null, intro: null });
+    });
+
+    it('flips the phase and the team on stage without touching the rest', async () => {
+      await openEvent({ intro: INTRO });
+      const owls = await publishedTeam('Night Owls');
+      await admin.saveHackEvent(req(), 'night-hack', { event: { ...EVENT, intro: INTRO }, awards: [{ teamId: owls.id, place: 1 }] });
+
+      const live = await admin.setHackLive(req(), 'night-hack', { phase: 'demos', onStageTeamId: owls.id });
+      expect(live.data.event.definition).toMatchObject({ title: 'Night Hack', phase: 'demos', onStageTeamId: owls.id, intro: { title: 'night hack' } });
+      expect(live.data.event.awards).toEqual([{ teamId: owls.id, place: 1, title: null }]);
+      expect((await hack.snapshot(req(), 'night-hack')).data.event).toMatchObject({ phase: 'demos', onStageTeamId: owls.id });
+
+      // Either one alone.
+      expect((await admin.setHackLive(req(), 'night-hack', { onStageTeamId: null })).data.event.definition)
+        .toMatchObject({ phase: 'demos', onStageTeamId: null });
+      expect((await admin.setHackLive(req(), 'night-hack', { phase: null })).data.event.definition.phase).toBeNull();
+
+      expect(await admin.setHackLive(req(), 'night-hack', { phase: 'party' })).toMatchObject({ status: 400 });
+      expect(await admin.setHackLive(req(), 'night-hack', { onStageTeamId: 't_notours1' })).toMatchObject({ status: 404, code: 'HACK_TEAM_NOT_FOUND' });
+      expect(await admin.setHackLive(req(), 'night-hack', {})).toMatchObject({ status: 400 });
+      expect(await admin.setHackLive(req(), 'nope', { phase: 'doors' })).toMatchObject({ status: 404, code: 'HACK_EVENT_NOT_FOUND' });
     });
   });
 

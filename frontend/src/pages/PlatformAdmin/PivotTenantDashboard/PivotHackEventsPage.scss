@@ -26,7 +26,16 @@
       grid-template-columns: minmax(120px, 1fr) minmax(90px, 160px) minmax(140px, 1fr) auto auto;
     }
 
-    input {
+    &--award {
+      grid-template-columns: 72px minmax(160px, 1fr) minmax(140px, 1fr) auto;
+    }
+
+    &--intro-link {
+      grid-template-columns: minmax(90px, 160px) 1fr;
+    }
+
+    input,
+    select {
       width: 100%;
       min-width: 0;
       font: inherit;
@@ -41,6 +50,10 @@
         border-color: var(--pivot-ops-accent);
       }
     }
+  }
+
+  .hack-intro__toggle {
+    margin-bottom: 16px;
   }
 
   .hack-row__actions {

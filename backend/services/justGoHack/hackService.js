@@ -98,8 +98,28 @@ function yourTeam(team) {
   };
 }
 
-function publicEvent(eventId, definition) {
-  return { id: eventId, ...definition };
+/**
+ * The snapshot's `event`. Events saved before the night arc have no
+ * `phase`, `onStageTeamId` or `intro`; they read as null. The team on
+ * stage must be one the clip can see.
+ */
+function publicEvent(eventId, definition, publishedIds) {
+  const onStage = definition.onStageTeamId;
+  return {
+    id: eventId,
+    ...definition,
+    phase: definition.phase || null,
+    onStageTeamId: onStage && publishedIds.has(onStage) ? onStage : null,
+    intro: definition.intro || null,
+  };
+}
+
+/** `awards` for the clip: published teams only, by place. */
+function publicAwards(awards, publishedIds) {
+  return (Array.isArray(awards) ? awards : [])
+    .filter((award) => publishedIds.has(award.teamId))
+    .map((award) => ({ teamId: award.teamId, place: award.place, title: award.title || null }))
+    .sort((a, b) => a.place - b.place);
 }
 
 function createHackService({
@@ -129,10 +149,12 @@ function createHackService({
     const teams = await JustGoHackTeam.find({ eventId, published: true, 'video.url': { $type: 'string' } })
       .sort({ order: 1, createdAt: 1 })
       .lean();
+    const publishedIds = new Set(teams.map((team) => team.teamId));
     return {
-      event: publicEvent(eventId, event.definition),
+      event: publicEvent(eventId, event.definition, publishedIds),
       announcement: event.announcement || null,
       schedule: event.schedule || [],
+      awards: publicAwards(event.awards, publishedIds),
       teams: teams.map(publicTeam),
     };
   }
@@ -397,6 +419,7 @@ module.exports = {
   createHackService,
   getHackService,
   publicTeam,
+  publicAwards,
   yourTeam,
   HACK_LIMITS: DEFAULT_LIMITS,
 };

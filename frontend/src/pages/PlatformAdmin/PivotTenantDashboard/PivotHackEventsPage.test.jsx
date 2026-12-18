@@ -102,6 +102,52 @@ describe('PivotHackEventsPage', () => {
     expect(await screen.findByText('No open reports.')).toBeInTheDocument();
   });
 
+  it('flips the phase and the team on stage straight away, keeping unsaved edits', async () => {
+    mockUseFetch.mockReturnValue({
+      data: { success: true, data: { events: [{ eventId: 'night-hack', title: 'Night Hack', status: 'open', teams: 1, published: 1, votes: 3, openReports: 0 }] } },
+      loading: false,
+      refetch: mockRefetch,
+    });
+    const published = { ...TEAM, published: true, video: { url: 'https://cdn.example/v.mp4' } };
+    const detail = { ...DETAIL, teams: [published] };
+    mockAuthenticatedRequest.mockResolvedValue(ok(detail));
+    render(<PivotHackEventsPage tenants={[]} />);
+    fireEvent.click(screen.getByText('Night Hack'));
+
+    const phase = await screen.findByLabelText(/^Phase/);
+    expect(phase.value).toBe('');
+    expect(screen.getByText(/works the phase out from the start/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Title/), { target: { value: 'Night Hack 2' } });
+
+    const withPhase = (definition) => ok({ ...detail, event: { ...detail.event, definition: { ...detail.event.definition, ...definition } } });
+    mockAuthenticatedRequest.mockResolvedValueOnce(withPhase({ phase: 'demos' }));
+    fireEvent.change(phase, { target: { value: 'demos' } });
+    await waitFor(() => expect(mockAuthenticatedRequest).toHaveBeenCalledWith('/admin/pivot/hack-events/night-hack/live', { method: 'PUT', data: { phase: 'demos' } }));
+    await waitFor(() => expect(screen.getByLabelText(/^Phase/).value).toBe('demos'));
+    expect(screen.getByText(/Teams are demoing on stage/)).toBeInTheDocument();
+
+    mockAuthenticatedRequest.mockResolvedValueOnce(withPhase({ phase: 'demos', onStageTeamId: 't_owls' }));
+    fireEvent.change(screen.getByLabelText(/^On stage now/), { target: { value: 't_owls' } });
+    await waitFor(() => expect(mockAuthenticatedRequest).toHaveBeenCalledWith('/admin/pivot/hack-events/night-hack/live', { method: 'PUT', data: { onStageTeamId: 't_owls' } }));
+    await waitFor(() => expect(screen.getByLabelText(/^On stage now/).value).toBe('t_owls'));
+    // The title edit is still there and still unsaved.
+    expect(screen.getByLabelText(/^Title/).value).toBe('Night Hack 2');
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+
+    // Awards and the intro go with the event save.
+    fireEvent.click(screen.getByRole('button', { name: 'Add an award' }));
+    fireEvent.change(screen.getByLabelText('Team'), { target: { value: 't_owls' } });
+    fireEvent.click(screen.getByLabelText('Show a poster intro'));
+    fireEvent.change(screen.getByLabelText(/^Intro title/), { target: { value: 'night hack' } });
+    mockAuthenticatedRequest.mockResolvedValueOnce(ok(detail));
+    fireEvent.click(screen.getByRole('button', { name: 'Save event' }));
+    await waitFor(() => expect(mockAuthenticatedRequest).toHaveBeenCalledWith('/admin/pivot/hack-events/night-hack', expect.objectContaining({ method: 'PUT' })));
+    const [, options] = mockAuthenticatedRequest.mock.calls.find(([path, opts]) => path === '/admin/pivot/hack-events/night-hack' && opts?.method === 'PUT');
+    expect(options.data.event).toMatchObject({ title: 'Night Hack 2', phase: 'demos', onStageTeamId: 't_owls', intro: { layout: 'poster', title: 'night hack' } });
+    expect(options.data.awards).toEqual([{ teamId: 't_owls', place: 1, title: null }]);
+    await waitFor(() => expect(mockAddNotification).toHaveBeenCalledWith(expect.objectContaining({ title: 'Saved' })));
+  });
+
   it('saves a team card with the members it read, and keeps edits when someone joined meanwhile', async () => {
     mockUseFetch.mockReturnValue({
       data: { success: true, data: { events: [{ eventId: 'night-hack', title: 'Night Hack', status: 'open', teams: 1, published: 0, votes: 3, openReports: 0 }] } },
