@@ -222,7 +222,8 @@ async function getJourneyOverview(req, options = {}) {
       conversionRates: {
         interestRate: rateOrNull(interestedSurvivors, overview.swipeCount),
         ticketOpenRate: rateOrNull(overview.externalOpenUsers, interestedSurvivors),
-        registerRate: rateOrNull(overview.registeredCount, overview.externalOpenUsers),
+        // Off interested, not ticket openers: in-app registrations never open the link.
+        registerRate: rateOrNull(overview.registeredCount, interestedSurvivors),
       },
       funnel,
     },
@@ -362,6 +363,7 @@ async function getJourneyPath(req, options = {}) {
           $match: {
             ...baseMatch,
             session_id: { $in: startSessions },
+            // $and keeps baseMatch's batch_week $or; a second $or key would replace it.
             $and: [
               {
                 $or: [
