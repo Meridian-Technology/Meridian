@@ -46,6 +46,7 @@ const justGoHackEventSchema = require('../schemas/justGoHackEvent');
 const justGoHackTeamSchema = require('../schemas/justGoHackTeam');
 const justGoHackMemberSchema = require('../schemas/justGoHackMember');
 const justGoHackVoteSchema = require('../schemas/justGoHackVote');
+const justGoHackOpenSchema = require('../schemas/justGoHackOpen');
 const justGoHackReportSchema = require('../schemas/justGoHackReport');
 const pivotExploreThemeSchema = require('../schemas/pivotExploreTheme');
 const pivotComputeJobSchema = require('../schemas/pivotComputeJob');
@@ -86,6 +87,7 @@ const getGlobalModels = (req, ...names) => {
         JustGoHackMember: model('JustGoHackMember', justGoHackMemberSchema, 'justgo_hack_members'),
         JustGoHackVote: model('JustGoHackVote', justGoHackVoteSchema, 'justgo_hack_votes'),
         JustGoHackReport: model('JustGoHackReport', justGoHackReportSchema, 'justgo_hack_reports'),
+        JustGoHackOpen: model('JustGoHackOpen', justGoHackOpenSchema, 'justgo_hack_opens'),
         PivotExploreTheme: model('PivotExploreTheme', pivotExploreThemeSchema, 'pivot_explore_themes'),
         GlobalUser: model('GlobalUser', globalUserSchema, 'global_users'),
         PlatformRole: model('PlatformRole', platformRoleSchema, 'platform_roles'),

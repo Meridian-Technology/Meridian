@@ -127,6 +127,16 @@ The night arc:
   published teams appear. It's sent whatever the phase; the clip decides
   when to show it.
 
+### Demo opens
+
+When a phone opens a `demo: true` night, in the clip or the app, platform
+admins get a push: "someone opened the demo". They're the admins with a push
+token on the ops tenant (`MERIDIAN_OPS_TENANT_KEY`, default `sf`), as for job
+failure alerts. A phone counts as a new open after 10 minutes without asking
+for the snapshot, so polling and quick app switches don't push again. At most
+10 pushes a minute per dyno. `justgo_hack_opens` keeps each phone's last visit
+and open count for 90 days.
+
 ### Writes (need `X-JustGo-Device`)
 
 | Route | Body | Result |

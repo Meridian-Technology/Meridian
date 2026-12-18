@@ -1,5 +1,6 @@
 const getGlobalModels = require('../getGlobalModelService');
 const { createAddressLimiter } = require('../justGoLive/liveHub');
+const { createDemoOpenNotifier } = require('./hackDemoOpens');
 const { isProfane: defaultIsProfane } = require('../profanityFilterService');
 const {
   EVENT_ID,
@@ -126,6 +127,8 @@ function createHackService({
   now = Date.now,
   isProfane = defaultIsProfane,
   cacheMs = 2000,
+  /** Called, not awaited, when a phone reads a demo night. Must not reject. */
+  onDemoSeen = null,
   limits: limitOverrides = {},
 } = {}) {
   const limits = { ...DEFAULT_LIMITS, ...limitOverrides };
@@ -187,10 +190,11 @@ function createHackService({
     return JustGoHackTeam.findOne({ teamId: lock.teamId, eventId }).lean();
   }
 
-  async function snapshot(req, eventId, { deviceId: rawDevice } = {}) {
+  async function snapshot(req, eventId, { deviceId: rawDevice, address } = {}) {
     const view = await loadShared(req, eventId);
     if (!view) return NOT_FOUND;
     const deviceId = deviceFrom(rawDevice);
+    if (deviceId && view.event.demo) onDemoSeen?.(req, { eventId, title: view.event.title, deviceId, address });
     let you = { votedTeamIds: [], team: null };
     if (deviceId) {
       const publishedIds = new Set(view.teams.map((team) => team.id));
@@ -411,7 +415,7 @@ function createHackService({
 let defaultService = null;
 
 function getHackService() {
-  if (!defaultService) defaultService = createHackService();
+  if (!defaultService) defaultService = createHackService({ onDemoSeen: createDemoOpenNotifier() });
   return defaultService;
 }
 
