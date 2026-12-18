@@ -172,7 +172,12 @@ async function sendFailureEmail(req, payload) {
   return { emailed: true, recipientCount: recipients.length };
 }
 
-async function sendFailurePush(req, payload) {
+/**
+ * Pushes to every platform admin with a push token on the ops tenant.
+ * `buildMessage(pushToken)` makes each admin's message. May throw.
+ */
+async function pushToPlatformAdmins(suppliedReq, buildMessage) {
+  const req = await resolveNotifyReq(suppliedReq);
   const opsTenantKey = getMeridianOpsTenantKey();
   const { admins = [] } = await listPlatformAdmins(req);
   const seen = new Set();
@@ -212,7 +217,7 @@ async function sendFailurePush(req, payload) {
     return { pushed: false, reason: 'no_tokens', sent: 0, opsTenantKey };
   }
 
-  const messages = users.map((user) => buildOpsFailurePushMessage(user.pushToken, payload));
+  const messages = users.map((user) => buildMessage(user.pushToken));
   const result = await sendExpoPushToRecipients(opsTenantKey, users, messages);
   return {
     pushed: (result?.sent || 0) > 0,
@@ -221,6 +226,10 @@ async function sendFailurePush(req, payload) {
     developmentGateBlocked: result?.developmentGateBlocked || 0,
     opsTenantKey,
   };
+}
+
+function sendFailurePush(req, payload) {
+  return pushToPlatformAdmins(req, (pushToken) => buildOpsFailurePushMessage(pushToken, payload));
 }
 
 async function notifyMeridianJobTerminalFailure(req, { run: suppliedRun, runId } = {}) {
@@ -287,4 +296,5 @@ module.exports = {
   buildMeridianOpsNotifyPayload,
   buildMeridianOpsNotifyEmailHtml,
   notifyMeridianJobTerminalFailure,
+  pushToPlatformAdmins,
 };

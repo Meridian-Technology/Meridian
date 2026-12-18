@@ -811,4 +811,4 @@ function getLiveHub() {
   return hub;
 }
 
-module.exports = { createLiveHub, getLiveHub, clientAddress, liveDisabled, LIVE_LIMITS: LIMITS };
+module.exports = { createLiveHub, getLiveHub, clientAddress, createAddressLimiter, liveDisabled, LIVE_LIMITS: LIMITS };

@@ -42,6 +42,12 @@ const justGoAdmissionSchema = require('../schemas/justGoAdmission');
 const justGoTagSchema = require('../schemas/justGoTag');
 const justGoLiveEventSchema = require('../schemas/justGoLiveEvent');
 const justGoLiveFanSchema = require('../schemas/justGoLiveFan');
+const justGoHackEventSchema = require('../schemas/justGoHackEvent');
+const justGoHackTeamSchema = require('../schemas/justGoHackTeam');
+const justGoHackMemberSchema = require('../schemas/justGoHackMember');
+const justGoHackVoteSchema = require('../schemas/justGoHackVote');
+const justGoHackOpenSchema = require('../schemas/justGoHackOpen');
+const justGoHackReportSchema = require('../schemas/justGoHackReport');
 const pivotExploreThemeSchema = require('../schemas/pivotExploreTheme');
 const pivotComputeJobSchema = require('../schemas/pivotComputeJob');
 const pivotComputeJobAttemptSchema = require('../schemas/pivotComputeJobAttempt');
@@ -76,6 +82,12 @@ const getGlobalModels = (req, ...names) => {
         JustGoTag: model('JustGoTag', justGoTagSchema, 'justgo_tags'),
         JustGoLiveEvent: model('JustGoLiveEvent', justGoLiveEventSchema, 'justgo_live_events'),
         JustGoLiveFan: model('JustGoLiveFan', justGoLiveFanSchema, 'justgo_live_fans'),
+        JustGoHackEvent: model('JustGoHackEvent', justGoHackEventSchema, 'justgo_hack_events'),
+        JustGoHackTeam: model('JustGoHackTeam', justGoHackTeamSchema, 'justgo_hack_teams'),
+        JustGoHackMember: model('JustGoHackMember', justGoHackMemberSchema, 'justgo_hack_members'),
+        JustGoHackVote: model('JustGoHackVote', justGoHackVoteSchema, 'justgo_hack_votes'),
+        JustGoHackReport: model('JustGoHackReport', justGoHackReportSchema, 'justgo_hack_reports'),
+        JustGoHackOpen: model('JustGoHackOpen', justGoHackOpenSchema, 'justgo_hack_opens'),
         PivotExploreTheme: model('PivotExploreTheme', pivotExploreThemeSchema, 'pivot_explore_themes'),
         GlobalUser: model('GlobalUser', globalUserSchema, 'global_users'),
         PlatformRole: model('PlatformRole', platformRoleSchema, 'platform_roles'),

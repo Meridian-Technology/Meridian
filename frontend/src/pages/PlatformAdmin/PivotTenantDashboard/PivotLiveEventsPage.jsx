@@ -31,7 +31,7 @@ function requestMessage(result, fallback) {
   return result?.data?.message || result?.error || fallback;
 }
 
-function Field({ label, hint, children, wide = false }) {
+export function Field({ label, hint, children, wide = false }) {
   return (
     <label className={`live-field${wide ? ' live-field--wide' : ''}`}>
       <span className="live-field__label">{label}</span>
@@ -41,7 +41,7 @@ function Field({ label, hint, children, wide = false }) {
   );
 }
 
-function ColorInput({ value, onChange, placeholder = '#RRGGBB' }) {
+export function ColorInput({ value, onChange, placeholder = '#RRGGBB' }) {
   const valid = /^#[0-9A-Fa-f]{6}$/.test(value || '');
   return (
     <span className="live-color">

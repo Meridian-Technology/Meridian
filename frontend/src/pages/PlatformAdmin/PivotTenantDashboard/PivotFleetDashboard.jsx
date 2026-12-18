@@ -10,6 +10,7 @@ import PivotFleetGrowthPage from './PivotFleetGrowthPage';
 import PivotComputeJobs, { PIVOT_FLEET_COMPUTE_JOBS_PAGE } from './PivotComputeJobs';
 import PivotNotificationsPage from '../PivotNotifications/PivotNotificationsPage';
 import PivotLiveEventsPage from './PivotLiveEventsPage';
+import PivotHackEventsPage from './PivotHackEventsPage';
 import PivotTenantDropdown from './PivotTenantDropdown';
 import PivotJustGoLogo from './PivotJustGoLogo';
 import '../../Admin/Admin.scss';
@@ -34,7 +35,7 @@ function LegacyFleetAnalyticsRedirect() {
  * Route: /platform-admin/pivot?page=0|1|2|3|4|5
  * Voice is page=1; Growth is page=2 (overview, landing, acquisition); Compute
  * jobs is page=3; page=4 (former Analytics) redirects to Growth → Acquisition;
- * Notifications is page=5 (appended). Live is page=6 (appended).
+ * Notifications is page=5 (appended). Live is page=6 and Hack is page=7 (appended).
  */
 function PivotFleetDashboard() {
   const navigate = useNavigate();
@@ -105,6 +106,12 @@ function PivotFleetDashboard() {
         label: 'Live',
         icon: 'mdi:microphone-variant',
         element: <PivotLiveEventsPage tenants={pivotTenants} />,
+      },
+      {
+        // Just Go Hack nights: the event, team cards and demo videos, reports.
+        label: 'Hack',
+        icon: 'mdi:laptop',
+        element: <PivotHackEventsPage tenants={pivotTenants} />,
       },
     ],
     [pivotTenants, tenants, loading, mobileEnvOverrides, refetch],
